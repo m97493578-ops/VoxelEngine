@@ -8,7 +8,6 @@ public class VoxelWorld : IDisposable
 {
     private readonly Dictionary<(int X, int Z), VoxelChunk> _chunks = new();
     private const int RenderDistance = 2;
-    private bool _lightingDirty = true;
 
     public int LoadedChunkCount => _chunks.Count;
     public IEnumerable<VoxelChunk> GetModifiedChunks() => _chunks.Values.Where(c => c.IsModified);
@@ -18,7 +17,6 @@ public class VoxelWorld : IDisposable
         var chunk = new VoxelChunk(cx, cz);
         chunk.LoadRawBlocks(rawBlocks);
         _chunks[(cx, cz)] = chunk;
-        _lightingDirty = true;
     }
 
     public void UpdateChunksAround(Vector3 playerPos)
@@ -36,17 +34,24 @@ public class VoxelWorld : IDisposable
             chunk.GenerateTerrain();
             _chunks[(cx, cz)] = chunk;
             added = true;
+
+            MarkDirty(cx - 1, cz); MarkDirty(cx + 1, cz);
+            MarkDirty(cx, cz - 1); MarkDirty(cx, cz + 1);
         }
 
         if (!added) return;
 
+        // Only unload unmodified chunks so your builds stay in memory until saved
         foreach (var key in _chunks.Keys.Where(k => !_chunks[k].IsModified && (Math.Abs(k.X - pcx) > RenderDistance + 1 || Math.Abs(k.Z - pcz) > RenderDistance + 1)).ToList())
         {
             _chunks[key].Dispose();
             _chunks.Remove(key);
         }
+    }
 
-        _lightingDirty = true;
+    private void MarkDirty(int cx, int cz)
+    {
+        if (_chunks.TryGetValue((cx, cz), out var c)) c.IsDirty = true;
     }
 
     private (VoxelChunk? chunk, int lx, int lz) GetChunkAndLocal(int wx, int wy, int wz)
@@ -66,16 +71,7 @@ public class VoxelWorld : IDisposable
         return chunk?.GetLocalBlock(lx, wy, lz) ?? 0;
     }
 
-    public bool IsTargetable(int wx, int wy, int wz) => GetBlock(wx, wy, wz) != 0;
-    public bool IsSolid(int wx, int wy, int wz) { byte b = GetBlock(wx, wy, wz); return b != 0 && b != (byte)ItemId.Torch; }
-    public bool IsOpaque(int wx, int wy, int wz) => VoxelChunk.IsOpaque(GetBlock(wx, wy, wz));
-
-    public (byte sky, byte torch) GetLight(int wx, int wy, int wz)
-    {
-        var (chunk, lx, lz) = GetChunkAndLocal(wx, wy, wz);
-        if (chunk == null) return (15, 0);
-        return (chunk.GetSkyLight(lx, wy, lz), chunk.GetTorchLight(lx, wy, lz));
-    }
+    public bool IsSolid(int wx, int wy, int wz) => GetBlock(wx, wy, wz) != 0;
 
     public bool IsNearBlock(Vector3 pos, byte targetBlockId, int radius = 4)
     {
@@ -93,63 +89,15 @@ public class VoxelWorld : IDisposable
         if (chunk == null) return;
 
         chunk.SetLocalBlock(lx, wy, lz, id);
-        _lightingDirty = true;
+        if (lx == 0) MarkDirty(chunk.ChunkX - 1, chunk.ChunkZ);
+        if (lx == VoxelChunk.Width - 1) MarkDirty(chunk.ChunkX + 1, chunk.ChunkZ);
+        if (lz == 0) MarkDirty(chunk.ChunkX, chunk.ChunkZ - 1);
+        if (lz == VoxelChunk.Width - 1) MarkDirty(chunk.ChunkX, chunk.ChunkZ + 1);
     }
 
-    public void RecomputeLightingIfDirty()
+    public void RebuildDirtyChunks()
     {
-        if (!_lightingDirty) return;
-
-        var queue = new Queue<(int x, int y, int z, byte light)>();
-        foreach (var chunk in _chunks.Values)
-        {
-            chunk.ClearLight();
-            chunk.ComputeColumnSkyLight();
-            chunk.IsDirty = true;
-
-            int ox = chunk.ChunkX * VoxelChunk.Width;
-            int oz = chunk.ChunkZ * VoxelChunk.Width;
-            for (int x = 0; x < VoxelChunk.Width; x++)
-            for (int y = 0; y < VoxelChunk.Height; y++)
-            for (int z = 0; z < VoxelChunk.Width; z++)
-            {
-                if (chunk.GetLocalBlock(x, y, z) == (byte)ItemId.Torch)
-                {
-                    chunk.SetTorchLight(x, y, z, 15);
-                    queue.Enqueue((ox + x, y, oz + z, 15));
-                }
-            }
-        }
-
-        (int dx, int dy, int dz)[] dirs = { (1,0,0), (-1,0,0), (0,1,0), (0,-1,0), (0,0,1), (0,0,-1) };
-        while (queue.Count > 0)
-        {
-            var (x, y, z, light) = queue.Dequeue();
-            if (light <= 1) continue;
-            byte nextLight = (byte)(light - 1);
-
-            foreach (var (dx, dy, dz) in dirs)
-            {
-                int nx = x + dx, ny = y + dy, nz = z + dz;
-                var (nc, lx, lz) = GetChunkAndLocal(nx, ny, nz);
-                if (nc == null || VoxelChunk.IsOpaque(nc.GetLocalBlock(lx, ny, nz))) continue;
-
-                if (nc.GetTorchLight(lx, ny, lz) < nextLight)
-                {
-                    nc.SetTorchLight(lx, ny, lz, nextLight);
-                    queue.Enqueue((nx, ny, nz, nextLight));
-                }
-            }
-        }
-
-        _lightingDirty = false;
-    }
-
-    public void RebuildDirtyChunks(float dayFactor)
-    {
-        RecomputeLightingIfDirty();
-        foreach (var chunk in _chunks.Values)
-            chunk.RebuildIfDirty(IsOpaque, GetLight, dayFactor);
+        foreach (var chunk in _chunks.Values) chunk.RebuildIfDirty(IsSolid);
     }
 
     public void DrawChunks(Material material)

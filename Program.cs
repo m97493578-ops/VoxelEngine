@@ -12,12 +12,11 @@ class Program
 
     static float timeOfDay = 0.50f;
     static float saveToastTimer = 0f;
-    static float lastDayFactor = 1f;
     const float DayLengthSeconds = 180f;
 
     static void Main()
     {
-        InitWindow(1280, 720, "C# Voxel Game - Cave Torches & Voxel Lighting");
+        InitWindow(1280, 720, "C# Voxel Game - Survival Progression");
         SetTargetFPS(144);
         DisableCursor();
 
@@ -43,15 +42,7 @@ class Program
                 saveToastTimer = 2.0f;
             }
 
-            UpdateDayNightCycle(dt, out float dayFactor, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos);
-
-            if (MathF.Abs(dayFactor - lastDayFactor) > 0.03f)
-            {
-                lastDayFactor = dayFactor;
-                world.RecomputeLightingIfDirty();
-                foreach (var c in world.GetModifiedChunks()) c.IsDirty = true;
-                world.UpdateChunksAround(player.Pos);
-            }
+            UpdateDayNightCycle(dt, ref material, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos);
 
             if (IsKeyPressed(KeyboardKey.E) && !player.IsCreative)
             {
@@ -67,12 +58,12 @@ class Program
 
             Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
             float reach = player.IsCreative ? 10f : 6f;
-            bool hit = VoxelPhysics.Raycast(world.IsTargetable, camera.Position, forward, reach, out Vector3 hitBlock, out Vector3 hitNormal);
+            bool hit = VoxelPhysics.Raycast(world.IsSolid, camera.Position, forward, reach, out Vector3 hitBlock, out Vector3 hitNormal);
 
             if (!survival.CraftingOpen)
                 HandleBlockInteraction(dt, hit, hitBlock, hitNormal);
 
-            world.RebuildDirtyChunks(dayFactor);
+            world.RebuildDirtyChunks();
 
             BeginDrawing();
             ClearBackground(skyColor);
@@ -114,8 +105,7 @@ class Program
             else if (hit && IsMouseButtonPressed(MouseButton.Right))
             {
                 Vector3 p = hitBlock + hitNormal;
-                byte placeId = player.CreativeBlock == 8 ? (byte)ItemId.Torch : player.CreativeBlock;
-                world.SetBlock((int)p.X, (int)p.Y, (int)p.Z, placeId);
+                world.SetBlock((int)p.X, (int)p.Y, (int)p.Z, player.CreativeBlock);
             }
             return;
         }
@@ -128,13 +118,12 @@ class Program
         {
             ItemId held = survival.HeldItem.Id;
             Vector3 p = hitBlock + hitNormal;
-            bool canPlace = held == ItemId.Torch || !player.IntersectsBlock((int)p.X, (int)p.Y, (int)p.Z);
-            if (SurvivalSystem.IsPlaceableBlock(held) && canPlace && survival.ConsumeSelected())
+            if (SurvivalSystem.IsPlaceableBlock(held) && !player.IntersectsBlock((int)p.X, (int)p.Y, (int)p.Z) && survival.ConsumeSelected())
                 world.SetBlock((int)p.X, (int)p.Y, (int)p.Z, (byte)held);
         }
     }
 
-    static void UpdateDayNightCycle(float dt, out float dayFactor, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos)
+    static unsafe void UpdateDayNightCycle(float dt, ref Material material, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos)
     {
         float speedMult = IsKeyDown(KeyboardKey.T) ? 20f : 1f;
         timeOfDay = (timeOfDay + (dt * speedMult) / DayLengthSeconds) % 1f;
@@ -145,7 +134,7 @@ class Program
         sunPos = new Vector3(MathF.Cos(angle) * 65f, sunHeight * 65f, 15f);
         moonPos = -sunPos;
 
-        dayFactor = Math.Clamp((sunHeight + 0.25f) / 0.6f, 0f, 1f);
+        float dayFactor = Math.Clamp((sunHeight + 0.25f) / 0.6f, 0f, 1f);
         float sunsetFactor = MathF.Max(0f, 1f - MathF.Abs(sunHeight) * 4f);
 
         skyColor = new Color(
@@ -154,6 +143,10 @@ class Program
             (byte)Math.Clamp(32 + dayFactor * 203, 0, 255),
             (byte)255
         );
+
+        byte light = (byte)(55 + dayFactor * 200);
+        byte warmR = (byte)Math.Clamp(light + sunsetFactor * 35, 0, 255);
+        material.Maps[(int)MaterialMapIndex.Albedo].Color = new Color(warmR, light, light, (byte)255);
     }
 
     static void DrawHUD(Texture2D atlas, bool nearTable)
@@ -180,7 +173,7 @@ class Program
             int x = startX + i * slotSize;
             DrawRectangle(x, y, slotSize - 4, slotSize - 4, new Color(25, 25, 28, 190));
 
-            ItemId id = player.IsCreative ? (i == 7 ? ItemId.Torch : (ItemId)(i + 1)) : survival.Hotbar[i].Id;
+            ItemId id = player.IsCreative ? (ItemId)(i + 1) : survival.Hotbar[i].Id;
             int count = player.IsCreative ? 0 : survival.Hotbar[i].Count;
 
             if (id != ItemId.None)
@@ -198,7 +191,7 @@ class Program
                 DrawRectangleLinesEx(new Rectangle(x - 2, y - 2, slotSize, slotSize), 3, Color.White);
         }
 
-        ItemId heldId = player.IsCreative ? (player.CreativeBlock == 8 ? ItemId.Torch : (ItemId)player.CreativeBlock) : survival.HeldItem.Id;
+        ItemId heldId = player.IsCreative ? (ItemId)player.CreativeBlock : survival.HeldItem.Id;
         string label = SurvivalSystem.GetItemName(heldId);
         DrawText(label, 640 - MeasureText(label, 20) / 2, y - 28, 20, Color.White);
     }
