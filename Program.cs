@@ -15,6 +15,10 @@ class Program
     static float pitch = 0f;
     static byte selectedBlock = 1;
 
+    // Day/Night Cycle State (0.0 -> 1.0 full day; 0.25 = Noon, 0.75 = Midnight)
+    static float timeOfDay = 0.22f;
+    const float DayLengthSeconds = 120f; // 2-minute full day/night cycle (Hold T to fast-forward)
+
     const float PlayerWidth = 0.6f;
     const float PlayerHeight = 1.8f;
     const float EyeHeight = 1.62f;
@@ -24,7 +28,7 @@ class Program
 
     static void Main()
     {
-        InitWindow(1280, 720, "C# Voxel Game - Multi-Chunk Survival");
+        InitWindow(1280, 720, "C# Voxel Game - Day/Night & .pck Assets");
         SetTargetFPS(144);
         DisableCursor();
 
@@ -32,12 +36,13 @@ class Program
         world.UpdateChunksAround(playerPos);
 
         Material material = LoadMaterialDefault();
-        Texture2D atlas = VoxelChunk.LoadOrGenerateAtlas();
+        Texture2D atlas = AssetPacker.LoadAtlasFromPack();
         SetMaterialTexture(ref material, MaterialMapIndex.Albedo, atlas);
 
         while (!WindowShouldClose())
         {
             float dt = MathF.Min(GetFrameTime(), 0.05f);
+            UpdateDayNightCycle(dt, ref material, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos);
             HandleHotbarInput();
             UpdatePlayer(dt, ref camera);
             world.UpdateChunksAround(playerPos);
@@ -60,9 +65,13 @@ class Program
             world.RebuildDirtyChunks();
 
             BeginDrawing();
-            ClearBackground(new Color(135, 206, 235, 255));
+            ClearBackground(skyColor);
 
             BeginMode3D(camera);
+            // Draw orbiting Sun & Moon relative to player position
+            DrawCube(playerPos + sunPos, 6f, 6f, 6f, new Color(255, 240, 150, 255));
+            DrawCube(playerPos + moonPos, 4.5f, 4.5f, 4.5f, new Color(210, 225, 255, 255));
+
             world.DrawChunks(material);
             if (hit) DrawCubeWires(hitBlock + new Vector3(0.5f), 1.01f, 1.01f, 1.01f, Color.Black);
             EndMode3D();
@@ -74,6 +83,32 @@ class Program
         UnloadTexture(atlas);
         world.Dispose();
         CloseWindow();
+    }
+
+    static unsafe void UpdateDayNightCycle(float dt, ref Material material, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos)
+    {
+        float speedMult = IsKeyDown(KeyboardKey.T) ? 20f : 1f; // Hold T to fast-forward time!
+        timeOfDay = (timeOfDay + (dt * speedMult) / DayLengthSeconds) % 1f;
+
+        float angle = timeOfDay * MathF.PI * 2f;
+        float sunHeight = MathF.Sin(angle); // +1 at noon, -1 at midnight
+
+        sunPos = new Vector3(MathF.Cos(angle) * 65f, sunHeight * 65f, 15f);
+        moonPos = -sunPos;
+
+        // Smoothly blend daylight -> sunset -> night
+        float dayFactor = Math.Clamp((sunHeight + 0.25f) / 0.6f, 0f, 1f);
+        float sunsetFactor = MathF.Max(0f, 1f - MathF.Abs(sunHeight) * 4f);
+
+        byte skyR = (byte)Math.Clamp(12 + dayFactor * 123 + sunsetFactor * 95, 0, 255);
+        byte skyG = (byte)Math.Clamp(16 + dayFactor * 190 + sunsetFactor * 35, 0, 255);
+        byte skyB = (byte)Math.Clamp(32 + dayFactor * 203, 0, 255);
+        skyColor = new Color(skyR, skyG, skyB, (byte)255);
+
+        // Tint world blocks dynamically without rebuilding chunk meshes
+        byte light = (byte)(55 + dayFactor * 200);
+        byte warmR = (byte)Math.Clamp(light + sunsetFactor * 35, 0, 255);
+        material.Maps[(int)MaterialMapIndex.Albedo].Color = new Color(warmR, light, light, (byte)255);
     }
 
     static void HandleHotbarInput()
@@ -91,8 +126,11 @@ class Program
         DrawLine(640 - 8, 360, 640 + 8, 360, Color.White);
         DrawLine(640, 360 - 8, 640, 360 + 8, Color.White);
 
+        int hour = (int)(timeOfDay * 24f);
+        int minute = (int)((timeOfDay * 24f - hour) * 60f);
+
         DrawFPS(10, 10);
-        DrawText($"Chunks: {world.LoadedChunkCount} | XYZ: {(int)playerPos.X}, {(int)playerPos.Y}, {(int)playerPos.Z}", 10, 35, 20, Color.DarkGray);
+        DrawText($"Time: {hour:D2}:{minute:D2} (Hold T: Fast-Forward) | Chunks: {world.LoadedChunkCount}", 10, 35, 20, Color.White);
 
         int slotSize = 54;
         int startX = 640 - (6 * slotSize) / 2;
