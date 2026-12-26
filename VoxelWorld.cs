@@ -56,10 +56,22 @@ public class VoxelWorld : IDisposable
         return (chunk, lx, lz);
     }
 
-    public bool IsSolid(int wx, int wy, int wz)
+    public byte GetBlock(int wx, int wy, int wz)
     {
         var (chunk, lx, lz) = GetChunkAndLocal(wx, wy, wz);
-        return chunk != null && chunk.GetLocalBlock(lx, wy, lz) != 0;
+        return chunk?.GetLocalBlock(lx, wy, lz) ?? 0;
+    }
+
+    public bool IsSolid(int wx, int wy, int wz) => GetBlock(wx, wy, wz) != 0;
+
+    public bool IsNearBlock(Vector3 pos, byte targetBlockId, int radius = 4)
+    {
+        int px = (int)MathF.Floor(pos.X), py = (int)MathF.Floor(pos.Y), pz = (int)MathF.Floor(pos.Z);
+        for (int x = px - radius; x <= px + radius; x++)
+        for (int y = py - radius; y <= py + radius; y++)
+        for (int z = pz - radius; z <= pz + radius; z++)
+            if (GetBlock(x, y, z) == targetBlockId) return true;
+        return false;
     }
 
     public void SetBlock(int wx, int wy, int wz, byte id)
