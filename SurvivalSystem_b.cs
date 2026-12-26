@@ -76,6 +76,7 @@ public partial class SurvivalSystem
         {
             if (At(0, 0) == ItemId.Planks) return new ItemStack { Id = ItemId.WoodSword, Count = 1 };
             if (At(0, 0) == ItemId.Stone) return new ItemStack { Id = ItemId.StoneSword, Count = 1 };
+            if (At(0, 0) == ItemId.CopperIngot) return new ItemStack { Id = ItemId.CopperSword, Count = 1 };
         }
 
         // 6. 3x3 Pickaxe (3 top Head + 2 vertical Sticks)
@@ -83,6 +84,7 @@ public partial class SurvivalSystem
         {
             if (At(0, 0) == ItemId.Planks) return new ItemStack { Id = ItemId.WoodPickaxe, Count = 1 };
             if (At(0, 0) == ItemId.Stone) return new ItemStack { Id = ItemId.StonePickaxe, Count = 1 };
+            if (At(0, 0) == ItemId.CopperIngot) return new ItemStack { Id = ItemId.CopperPickaxe, Count = 1 };
         }
 
         // 7. 3x2 Axe (Left or Right facing)
@@ -95,7 +97,19 @@ public partial class SurvivalSystem
             {
                 if (mat == ItemId.Planks) return new ItemStack { Id = ItemId.WoodAxe, Count = 1 };
                 if (mat == ItemId.Stone) return new ItemStack { Id = ItemId.StoneAxe, Count = 1 };
+                if (mat == ItemId.CopperIngot) return new ItemStack { Id = ItemId.CopperAxe, Count = 1 };
             }
+        }
+
+        // 8. 3x3 Hollow Ring of Stone -> 1x Furnace
+        if (nonEmpty == 8 && h == 3 && w == 3 && At(1, 1) == ItemId.None)
+        {
+            bool allStone = true;
+            for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++)
+                if (!(r == 1 && c == 1) && At(r, c) != ItemId.Stone) allStone = false;
+
+            if (allStone) return new ItemStack { Id = ItemId.Furnace, Count = 1 };
         }
 
         return default;
@@ -170,14 +184,14 @@ public partial class SurvivalSystem
         if (CursorStack.Id != ItemId.None)
         {
             int tile = GetItemTile(CursorStack.Id);
-            Color tint = CursorStack.Id == ItemId.StoneSword ? Color.LightGray : Color.White;
+            Color tint = GetItemTint(CursorStack.Id);
             DrawTexturePro(atlas, new Rectangle(tile * 16f, 0f, 16f, 16f), new Rectangle(mouse.X - 20, mouse.Y - 20, 40, 40), Vector2.Zero, 0f, tint);
             if (CursorStack.Count > 1)
                 DrawText(CursorStack.Count.ToString(), (int)mouse.X + 6, (int)mouse.Y + 6, 16, Color.White);
         }
     }
 
-    private void HandleSlotClick(Rectangle rect, ref ItemStack slot, Vector2 mouse)
+    public void HandleSlotClick(Rectangle rect, ref ItemStack slot, Vector2 mouse)
     {
         if (!CheckCollisionPointRec(mouse, rect)) return;
 
@@ -205,7 +219,7 @@ public partial class SurvivalSystem
         }
     }
 
-    private static void DrawGuiSlot(Rectangle rect, ItemStack stack, Texture2D atlas, Vector2 mouse)
+    public static void DrawGuiSlot(Rectangle rect, ItemStack stack, Texture2D atlas, Vector2 mouse)
     {
         bool hovered = CheckCollisionPointRec(mouse, rect);
         DrawRectangleRec(rect, hovered ? new Color(165, 165, 165, 255) : new Color(139, 139, 139, 255));
@@ -214,7 +228,7 @@ public partial class SurvivalSystem
         if (stack.Id != ItemId.None)
         {
             int tile = GetItemTile(stack.Id);
-            Color tint = stack.Id == ItemId.StoneSword ? Color.LightGray : Color.White;
+            Color tint = GetItemTint(stack.Id);
             DrawTexturePro(atlas, new Rectangle(tile * 16f, 0f, 16f, 16f), new Rectangle(rect.X + 7, rect.Y + 7, rect.Width - 14, rect.Height - 14), Vector2.Zero, 0f, tint);
             if (stack.Count > 1)
                 DrawText(stack.Count.ToString(), (int)(rect.X + rect.Width - 20), (int)(rect.Y + rect.Height - 18), 15, Color.White);

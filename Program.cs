@@ -8,6 +8,7 @@ class Program
 {
     static readonly VoxelWorld world = new();
     static readonly SurvivalSystem survival = new();
+    static readonly FurnaceSystem furnaces = new();
     static readonly PlayerController player = new();
 
     static float timeOfDay = 0.50f;
@@ -17,13 +18,13 @@ class Program
 
     static void Main()
     {
-        InitWindow(1280, 720, "C# Voxel Game - Minecraft Crafting & Cave Torches");
+        InitWindow(1280, 720, "C# Voxel Game - Copper Smelting & Furnaces");
         SetTargetFPS(144);
         DisableCursor();
 
         Camera3D camera = new() { Up = Vector3.UnitY, FovY = 70f, Projection = CameraProjection.Perspective };
 
-        if (WorldStorage.TryLoad(world, player, survival, ref timeOfDay))
+        if (WorldStorage.TryLoad(world, player, survival, furnaces, ref timeOfDay))
             saveToastTimer = 2.5f;
 
         world.UpdateChunksAround(player.Pos);
@@ -39,27 +40,32 @@ class Program
 
             if (IsKeyPressed(KeyboardKey.F5))
             {
-                WorldStorage.Save(world, player, survival, timeOfDay);
+                WorldStorage.Save(world, player, survival, furnaces, timeOfDay);
                 saveToastTimer = 2.0f;
             }
 
             UpdateDayNightCycle(dt, out float dayFactor, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos);
+            furnaces.Update(dt, world);
 
             if (MathF.Abs(dayFactor - lastDayFactor) > 0.03f)
             {
                 lastDayFactor = dayFactor;
-                world.RecomputeLightingIfDirty();
+                world.RecomputeLightingIfDirty(furnaces.IsFurnaceBurning);
                 foreach (var c in world.GetModifiedChunks()) c.IsDirty = true;
                 world.UpdateChunksAround(player.Pos);
             }
 
+            bool anyGuiOpen = survival.CraftingOpen || furnaces.IsOpen;
+
             if (IsKeyPressed(KeyboardKey.E) && !player.IsCreative)
             {
-                if (survival.CraftingOpen) survival.CloseCrafting();
+                if (furnaces.IsOpen) furnaces.Close(survival);
+                else if (survival.CraftingOpen) survival.CloseCrafting();
                 else survival.OpenCrafting(table: false);
+                anyGuiOpen = survival.CraftingOpen || furnaces.IsOpen;
             }
 
-            if (!survival.CraftingOpen)
+            if (!anyGuiOpen)
                 player.Update(dt, world, survival, ref camera);
 
             world.UpdateChunksAround(player.Pos);
@@ -68,10 +74,10 @@ class Program
             float reach = player.IsCreative ? 10f : 6f;
             bool hit = VoxelPhysics.Raycast(world.IsTargetable, camera.Position, forward, reach, out Vector3 hitBlock, out Vector3 hitNormal);
 
-            if (!survival.CraftingOpen)
+            if (!anyGuiOpen)
                 HandleBlockInteraction(dt, hit, hitBlock, hitNormal);
 
-            world.RebuildDirtyChunks(dayFactor);
+            world.RebuildDirtyChunks(dayFactor, furnaces.IsFurnaceBurning);
 
             BeginDrawing();
             ClearBackground(skyColor);
@@ -94,26 +100,40 @@ class Program
 
             DrawHUD(atlas);
             survival.DrawCraftingGUI(atlas);
+            furnaces.DrawGUI(atlas, survival);
             EndDrawing();
         }
 
         survival.CloseCrafting();
-        WorldStorage.Save(world, player, survival, timeOfDay);
+        furnaces.Close(survival);
+        WorldStorage.Save(world, player, survival, furnaces, timeOfDay);
         UnloadTexture(atlas);
         world.Dispose();
         CloseWindow();
     }
+
+    static ItemId GetCreativeItem(int slotIndex) => slotIndex switch
+    {
+        7 => ItemId.Torch,
+        8 => ItemId.Furnace,
+        _ => (ItemId)(slotIndex + 1)
+    };
 
     static void HandleBlockInteraction(float dt, bool hit, Vector3 hitBlock, Vector3 hitNormal)
     {
         if (player.IsCreative)
         {
             if (hit && IsMouseButtonPressed(MouseButton.Left))
-                world.SetBlock((int)hitBlock.X, (int)hitBlock.Y, (int)hitBlock.Z, 0);
+            {
+                int bx = (int)hitBlock.X, by = (int)hitBlock.Y, bz = (int)hitBlock.Z;
+                if (world.GetBlock(bx, by, bz) == (byte)ItemId.Furnace)
+                    furnaces.RemoveFurnace(bx, by, bz);
+                world.SetBlock(bx, by, bz, 0);
+            }
             else if (hit && IsMouseButtonPressed(MouseButton.Right))
             {
                 Vector3 p = hitBlock + hitNormal;
-                byte placeId = player.CreativeBlock == 8 ? (byte)ItemId.Torch : player.CreativeBlock;
+                byte placeId = (byte)GetCreativeItem(player.CreativeBlock - 1);
                 world.SetBlock((int)p.X, (int)p.Y, (int)p.Z, placeId);
             }
             return;
@@ -121,13 +141,23 @@ class Program
 
         byte targetId = hit ? world.GetBlock((int)hitBlock.X, (int)hitBlock.Y, (int)hitBlock.Z) : (byte)0;
         if (survival.UpdateMining(dt, IsMouseButtonDown(MouseButton.Left), hit, hitBlock, targetId))
-            world.SetBlock((int)hitBlock.X, (int)hitBlock.Y, (int)hitBlock.Z, 0);
+        {
+            int bx = (int)hitBlock.X, by = (int)hitBlock.Y, bz = (int)hitBlock.Z;
+            if (targetId == (byte)ItemId.Furnace)
+                furnaces.RemoveFurnace(bx, by, bz, survival);
+            world.SetBlock(bx, by, bz, 0);
+        }
 
         if (hit && IsMouseButtonPressed(MouseButton.Right))
         {
             if (targetId == (byte)ItemId.CraftingTable)
             {
                 survival.OpenCrafting(table: true);
+                return;
+            }
+            if (targetId == (byte)ItemId.Furnace)
+            {
+                furnaces.Open((int)hitBlock.X, (int)hitBlock.Y, (int)hitBlock.Z);
                 return;
             }
 
@@ -168,7 +198,7 @@ class Program
 
         int hour = (int)(timeOfDay * 24f);
         int minute = (int)((timeOfDay * 24f - hour) * 60f);
-        string modeText = player.IsCreative ? "CREATIVE" : "SURVIVAL [E: Craft | RMB Table: 3x3]";
+        string modeText = player.IsCreative ? "CREATIVE" : "SURVIVAL [E: Craft | RMB Table/Furnace]";
 
         DrawFPS(10, 10);
         DrawText($"Mode: {modeText} [C] | Time: {hour:D2}:{minute:D2} [T] | Save [F5]", 10, 35, 20, Color.White);
@@ -176,7 +206,7 @@ class Program
         if (saveToastTimer > 0f)
             DrawText("World Saved (world.dat)", 10, 62, 18, Color.Lime);
 
-        if (survival.CraftingOpen) return;
+        if (survival.CraftingOpen || furnaces.IsOpen) return;
 
         int slotSize = 54;
         int startX = 640 - (9 * slotSize) / 2;
@@ -187,13 +217,13 @@ class Program
             int x = startX + i * slotSize;
             DrawRectangle(x, y, slotSize - 4, slotSize - 4, new Color(25, 25, 28, 190));
 
-            ItemId id = player.IsCreative ? (i == 7 ? ItemId.Torch : (ItemId)(i + 1)) : survival.Hotbar[i].Id;
+            ItemId id = player.IsCreative ? GetCreativeItem(i) : survival.Hotbar[i].Id;
             int count = player.IsCreative ? 0 : survival.Hotbar[i].Count;
 
             if (id != ItemId.None)
             {
                 int tile = SurvivalSystem.GetItemTile(id);
-                Color tint = id == ItemId.StoneSword ? Color.LightGray : Color.White;
+                Color tint = SurvivalSystem.GetItemTint(id);
                 DrawTexturePro(atlas, new Rectangle(tile * 16f, 0f, 16f, 16f), new Rectangle(x + 7, y + 7, slotSize - 18, slotSize - 18), Vector2.Zero, 0f, tint);
                 if (!player.IsCreative && count > 1)
                     DrawText(count.ToString(), x + slotSize - 22, y + slotSize - 20, 14, Color.White);
@@ -205,7 +235,7 @@ class Program
                 DrawRectangleLinesEx(new Rectangle(x - 2, y - 2, slotSize, slotSize), 3, Color.White);
         }
 
-        ItemId heldId = player.IsCreative ? (player.CreativeBlock == 8 ? ItemId.Torch : (ItemId)player.CreativeBlock) : survival.HeldItem.Id;
+        ItemId heldId = player.IsCreative ? GetCreativeItem(player.CreativeBlock - 1) : survival.HeldItem.Id;
         string label = SurvivalSystem.GetItemName(heldId);
         DrawText(label, 640 - MeasureText(label, 20) / 2, y - 28, 20, Color.White);
     }

@@ -7,7 +7,7 @@ namespace VoxelEngine;
 public static class AssetPacker
 {
     private const string PackFile = "assets.pck";
-    public const int AtlasTiles = 17;
+    public const int AtlasTiles = 23;
 
     public static Texture2D LoadAtlasFromPack()
     {
@@ -79,6 +79,12 @@ public static class AssetPacker
                 14 => DrawToolPixel(px, py, new Color(135, 135, 142, 255), 0),
                 15 => DrawToolPixel(px, py, new Color(135, 135, 142, 255), 1),
                 16 => DrawTorchPixel(px, py),
+                17 => DrawIngotPixel(px, py, new Color(215, 120, 75, 255)),
+                18 => DrawToolPixel(px, py, new Color(215, 120, 75, 255), 0),
+                19 => DrawToolPixel(px, py, new Color(215, 120, 75, 255), 1),
+                20 => DrawFurnaceFrontPixel(px, py, lit: false),
+                21 => DrawFurnaceSidePixel(px, py),
+                22 => DrawFurnaceFrontPixel(px, py, lit: true),
                 _ => Color.Blank
             };
             ImageDrawPixel(ref img, tile * 16 + px, py, c);
@@ -93,6 +99,37 @@ public static class AssetPacker
             zip.CreateEntryFromFile(tempPng, "textures/atlas.png", CompressionLevel.Optimal);
 
         File.Delete(tempPng);
+    }
+
+    private static Color DrawIngotPixel(int x, int y, Color col)
+    {
+        if (x >= 3 && x <= 12 && y >= 5 && y <= 10)
+        {
+            if (y == 5 || x == 3) return Shade(col, 35);
+            if (y == 10 || x == 12) return Shade(col, -35);
+            return col;
+        }
+        return Color.Blank;
+    }
+
+    private static Color DrawFurnaceSidePixel(int x, int y)
+    {
+        int border = (x == 0 || x == 15 || y == 0 || y == 15) ? -25 : 0;
+        return Shade(new Color(115, 115, 120, 255), border + ((x + y) % 3 == 0 ? -10 : 5));
+    }
+
+    private static Color DrawFurnaceFrontPixel(int x, int y, bool lit)
+    {
+        if (x >= 4 && x <= 11 && y >= 3 && y <= 6)
+            return new Color(35, 35, 38, 255);
+
+        if (x >= 4 && x <= 11 && y >= 10 && y <= 13)
+        {
+            if (!lit) return new Color(35, 35, 38, 255);
+            return y >= 12 ? new Color(255, 215, 90, 255) : new Color(255, 115, 30, 255);
+        }
+
+        return DrawFurnaceSidePixel(x, y);
     }
 
     private static Color DrawTorchPixel(int x, int y)

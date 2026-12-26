@@ -5,9 +5,9 @@ namespace VoxelEngine;
 public static class WorldStorage
 {
     private const string SaveFile = "world.dat";
-    private const uint MagicHeader = 0x564F5831; // "VOX1"
+    private const uint MagicHeader = 0x564F5832; // "VOX2"
 
-    public static void Save(VoxelWorld world, PlayerController player, SurvivalSystem survival, float timeOfDay)
+    public static void Save(VoxelWorld world, PlayerController player, SurvivalSystem survival, FurnaceSystem furnaces, float timeOfDay)
     {
         using var fs = File.Create(SaveFile);
         using var bw = new BinaryWriter(fs);
@@ -21,14 +21,12 @@ public static class WorldStorage
         bw.Write(player.IsCreative);
         bw.Write(timeOfDay);
 
-        // Save 9-slot Survival Hotbar
         for (int i = 0; i < 9; i++)
         {
             bw.Write((byte)survival.Hotbar[i].Id);
             bw.Write(survival.Hotbar[i].Count);
         }
 
-        // Only save chunks where blocks were actually placed/broken
         var modifiedChunks = world.GetModifiedChunks().ToList();
         bw.Write(modifiedChunks.Count);
 
@@ -38,9 +36,28 @@ public static class WorldStorage
             bw.Write(chunk.ChunkZ);
             bw.Write(chunk.GetRawBlocks());
         }
+
+        bw.Write(furnaces.AllFurnaces.Count);
+        foreach (var (pos, state) in furnaces.AllFurnaces)
+        {
+            bw.Write(pos.x);
+            bw.Write(pos.y);
+            bw.Write(pos.z);
+
+            bw.Write((byte)state.Input.Id);
+            bw.Write(state.Input.Count);
+            bw.Write((byte)state.Fuel.Id);
+            bw.Write(state.Fuel.Count);
+            bw.Write((byte)state.Output.Id);
+            bw.Write(state.Output.Count);
+
+            bw.Write(state.BurnTimeRemaining);
+            bw.Write(state.BurnTimeTotal);
+            bw.Write(state.CookProgress);
+        }
     }
 
-    public static bool TryLoad(VoxelWorld world, PlayerController player, SurvivalSystem survival, ref float timeOfDay)
+    public static bool TryLoad(VoxelWorld world, PlayerController player, SurvivalSystem survival, FurnaceSystem furnaces, ref float timeOfDay)
     {
         if (!File.Exists(SaveFile)) return false;
 
@@ -74,6 +91,29 @@ public static class WorldStorage
             int cz = br.ReadInt32();
             byte[] data = br.ReadBytes(bytesPerChunk);
             world.LoadSavedChunk(cx, cz, data);
+        }
+
+        furnaces.Clear();
+        if (fs.Position < fs.Length)
+        {
+            int furnaceCount = br.ReadInt32();
+            for (int i = 0; i < furnaceCount; i++)
+            {
+                int fx = br.ReadInt32();
+                int fy = br.ReadInt32();
+                int fz = br.ReadInt32();
+
+                var state = new FurnaceState
+                {
+                    Input = new ItemStack { Id = (ItemId)br.ReadByte(), Count = br.ReadInt32() },
+                    Fuel = new ItemStack { Id = (ItemId)br.ReadByte(), Count = br.ReadInt32() },
+                    Output = new ItemStack { Id = (ItemId)br.ReadByte(), Count = br.ReadInt32() },
+                    BurnTimeRemaining = br.ReadSingle(),
+                    BurnTimeTotal = br.ReadSingle(),
+                    CookProgress = br.ReadSingle()
+                };
+                furnaces.SetFurnaceState(fx, fy, fz, state);
+            }
         }
 
         return true;

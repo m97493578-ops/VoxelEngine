@@ -87,16 +87,29 @@ public class VoxelWorld : IDisposable
         return false;
     }
 
+    public void MarkLightingDirtyAround(int wx, int wy, int wz)
+    {
+        _lightingDirty = true;
+        int cx = (int)MathF.Floor((float)wx / VoxelChunk.Width);
+        int cz = (int)MathF.Floor((float)wz / VoxelChunk.Width);
+        for (int dx = -1; dx <= 1; dx++)
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            if (_chunks.TryGetValue((cx + dx, cz + dz), out var chunk))
+                chunk.IsDirty = true;
+        }
+    }
+
     public void SetBlock(int wx, int wy, int wz, byte id)
     {
         var (chunk, lx, lz) = GetChunkAndLocal(wx, wy, wz);
         if (chunk == null) return;
 
         chunk.SetLocalBlock(lx, wy, lz, id);
-        _lightingDirty = true;
+        MarkLightingDirtyAround(wx, wy, wz);
     }
 
-    public void RecomputeLightingIfDirty()
+    public void RecomputeLightingIfDirty(Func<int, int, int, bool>? isFurnaceLit = null)
     {
         if (!_lightingDirty) return;
 
@@ -113,10 +126,16 @@ public class VoxelWorld : IDisposable
             for (int y = 0; y < VoxelChunk.Height; y++)
             for (int z = 0; z < VoxelChunk.Width; z++)
             {
-                if (chunk.GetLocalBlock(x, y, z) == (byte)ItemId.Torch)
+                byte block = chunk.GetLocalBlock(x, y, z);
+                if (block == (byte)ItemId.Torch)
                 {
                     chunk.SetTorchLight(x, y, z, 15);
                     queue.Enqueue((ox + x, y, oz + z, 15));
+                }
+                else if (block == (byte)ItemId.Furnace && isFurnaceLit != null && isFurnaceLit(ox + x, y, oz + z))
+                {
+                    chunk.SetTorchLight(x, y, z, 13);
+                    queue.Enqueue((ox + x, y, oz + z, 13));
                 }
             }
         }
@@ -134,9 +153,9 @@ public class VoxelWorld : IDisposable
                 var (nc, lx, lz) = GetChunkAndLocal(nx, ny, nz);
                 if (nc == null || VoxelChunk.IsOpaque(nc.GetLocalBlock(lx, ny, nz))) continue;
 
-                if (nc.GetTorchLight(lx, ny, lz) < nextLight)
+                if (nc.GetTorchLight(lx, ny, nz) < nextLight)
                 {
-                    nc.SetTorchLight(lx, ny, lz, nextLight);
+                    nc.SetTorchLight(lx, ny, nz, nextLight);
                     queue.Enqueue((nx, ny, nz, nextLight));
                 }
             }
@@ -145,11 +164,11 @@ public class VoxelWorld : IDisposable
         _lightingDirty = false;
     }
 
-    public void RebuildDirtyChunks(float dayFactor)
+    public void RebuildDirtyChunks(float dayFactor, Func<int, int, int, bool> isFurnaceLit)
     {
-        RecomputeLightingIfDirty();
+        RecomputeLightingIfDirty(isFurnaceLit);
         foreach (var chunk in _chunks.Values)
-            chunk.RebuildIfDirty(IsOpaque, GetLight, dayFactor);
+            chunk.RebuildIfDirty(IsOpaque, GetLight, isFurnaceLit, dayFactor);
     }
 
     public void DrawChunks(Material material)

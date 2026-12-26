@@ -26,7 +26,11 @@ public partial class VoxelChunk
 
     private static readonly byte[] FaceShade = { 255, 130, 190, 210, 230, 170 };
 
-    public void RebuildIfDirty(Func<int, int, int, bool> isWorldOpaque, Func<int, int, int, (byte sky, byte torch)> getWorldLight, float dayFactor)
+    public void RebuildIfDirty(
+        Func<int, int, int, bool> isWorldOpaque,
+        Func<int, int, int, (byte sky, byte torch)> getWorldLight,
+        Func<int, int, int, bool> isFurnaceLit,
+        float dayFactor)
     {
         if (!IsDirty) return;
         if (_hasMesh) UnloadMesh(_mesh);
@@ -55,6 +59,8 @@ public partial class VoxelChunk
                 continue;
             }
 
+            bool lit = block == (byte)ItemId.Furnace && isFurnaceLit(worldOffsetX + x, y, worldOffsetZ + z);
+
             for (int f = 0; f < 6; f++)
             {
                 int wx = worldOffsetX + x + (int)Normals[f].X;
@@ -73,7 +79,7 @@ public partial class VoxelChunk
                 byte b = (byte)Math.Clamp(shade * brightness, 0, 255);
                 Color tint = new(r, g, b, (byte)255);
 
-                int tile = GetBlockTile(block, f);
+                int tile = GetBlockTile(block, f, lit);
                 float uOffset = tile * tileW;
 
                 Vector3 blockPos = new(worldOffsetX + x, y, worldOffsetZ + z);

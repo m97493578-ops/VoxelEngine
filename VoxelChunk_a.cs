@@ -27,7 +27,7 @@ public partial class VoxelChunk : IDisposable
 
     public static bool IsOpaque(byte blockId) => blockId != 0 && blockId != (byte)ItemId.Torch && blockId != (byte)ItemId.Leaves;
 
-    public static int GetBlockTile(byte block, int face) => block switch
+    public static int GetBlockTile(byte block, int face, bool isLit = false) => block switch
     {
         1 => face == 0 ? 0 : (face == 1 ? 2 : 1),
         2 => 3,
@@ -39,6 +39,7 @@ public partial class VoxelChunk : IDisposable
         8 => 8,
         9 => face == 0 ? 9 : 4,
         17 => 16,
+        22 => face == 4 ? (isLit ? 22 : 20) : 21,
         _ => 3
     };
 
@@ -108,6 +109,29 @@ public partial class VoxelChunk : IDisposable
                 if (y < height - 2) _blocks[x, y, z] = (byte)ItemId.Stone;
                 else if (y < height) _blocks[x, y, z] = (byte)ItemId.Dirt;
                 else _blocks[x, y, z] = (byte)ItemId.Grass;
+            }
+        }
+
+        // Underground Copper Ore veins
+        var oreRng = new Random(HashCode.Combine(ChunkX, ChunkZ, 777));
+        int veinCount = oreRng.Next(3, 7);
+        for (int v = 0; v < veinCount; v++)
+        {
+            int vx = oreRng.Next(1, Width - 1);
+            int vy = oreRng.Next(2, 18);
+            int vz = oreRng.Next(1, Width - 1);
+            int veinSize = oreRng.Next(3, 7);
+
+            for (int s = 0; s < veinSize; s++)
+            {
+                if (vx >= 0 && vx < Width && vy >= 1 && vy < Height && vz >= 0 && vz < Width)
+                {
+                    if (_blocks[vx, vy, vz] == (byte)ItemId.Stone)
+                        _blocks[vx, vy, vz] = (byte)ItemId.Copper;
+                }
+                vx += oreRng.Next(-1, 2);
+                vy += oreRng.Next(-1, 2);
+                vz += oreRng.Next(-1, 2);
             }
         }
 

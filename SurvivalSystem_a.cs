@@ -11,7 +11,9 @@ public enum ItemId : byte
     Log = 7, Leaves = 8, CraftingTable = 9,
     Stick = 10, WoodPickaxe = 11, WoodAxe = 12, WoodSword = 13,
     StonePickaxe = 14, StoneAxe = 15, StoneSword = 16,
-    Torch = 17
+    Torch = 17,
+    CopperIngot = 18, CopperPickaxe = 19, CopperAxe = 20, CopperSword = 21,
+    Furnace = 22
 }
 
 public struct ItemStack
@@ -23,19 +25,29 @@ public struct ItemStack
 public partial class SurvivalSystem
 {
     public readonly ItemStack[] Hotbar = new ItemStack[9];
-    public readonly ItemStack[] CraftGrid = new ItemStack[9]; // 3x3 max grid
+    public readonly ItemStack[] CraftGrid = new ItemStack[9];
     public ItemStack CursorStack;
 
     public int SelectedSlot = 0;
     public bool CraftingOpen = false;
-    public bool UsingTable = false; // false = 2x2 hand grid, true = 3x3 table grid
+    public bool UsingTable = false;
     public float BreakProgress = 0f;
     private Vector3 _breakingBlock = new(-999);
 
     public ItemStack HeldItem => Hotbar[SelectedSlot];
 
-    public static bool IsPlaceableBlock(ItemId id) => ((byte)id >= 1 && (byte)id <= 9) || id == ItemId.Torch;
-    public static bool IsStackable(ItemId id) => id != ItemId.None && ((byte)id <= 10 || id == ItemId.Torch);
+    public static bool IsPlaceableBlock(ItemId id) =>
+        ((byte)id >= 1 && (byte)id <= 9) || id == ItemId.Torch || id == ItemId.Furnace;
+
+    public static bool IsStackable(ItemId id) =>
+        id != ItemId.None && (((byte)id <= 10) || id == ItemId.Torch || id == ItemId.CopperIngot || id == ItemId.Furnace);
+
+    public static Color GetItemTint(ItemId id) => id switch
+    {
+        ItemId.StoneSword => Color.LightGray,
+        ItemId.CopperSword => new Color(225, 130, 85, 255),
+        _ => Color.White
+    };
 
     public static int GetItemTile(ItemId id) => id switch
     {
@@ -45,18 +57,24 @@ public partial class SurvivalSystem
         ItemId.Stick => 10, ItemId.WoodPickaxe => 11, ItemId.WoodAxe => 12,
         ItemId.WoodSword => 13, ItemId.StonePickaxe => 14, ItemId.StoneAxe => 15,
         ItemId.StoneSword => 13, ItemId.Torch => 16,
+        ItemId.CopperIngot => 17, ItemId.CopperPickaxe => 18,
+        ItemId.CopperAxe => 19, ItemId.CopperSword => 13,
+        ItemId.Furnace => 20,
         _ => 0
     };
 
     public static string GetItemName(ItemId id) => id switch
     {
         ItemId.Grass => "Grass", ItemId.Stone => "Stone", ItemId.Planks => "Wood Planks",
-        ItemId.Sand => "Sand", ItemId.Copper => "Copper", ItemId.Dirt => "Dirt",
+        ItemId.Sand => "Sand", ItemId.Copper => "Copper Ore", ItemId.Dirt => "Dirt",
         ItemId.Log => "Oak Log", ItemId.Leaves => "Oak Leaves", ItemId.CraftingTable => "Crafting Table",
         ItemId.Stick => "Stick", ItemId.WoodPickaxe => "Wooden Pickaxe", ItemId.WoodAxe => "Wooden Axe",
         ItemId.WoodSword => "Wooden Sword", ItemId.StonePickaxe => "Stone Pickaxe",
         ItemId.StoneAxe => "Stone Axe", ItemId.StoneSword => "Stone Sword",
         ItemId.Torch => "Torch",
+        ItemId.CopperIngot => "Copper Ingot", ItemId.CopperPickaxe => "Copper Pickaxe",
+        ItemId.CopperAxe => "Copper Axe", ItemId.CopperSword => "Copper Sword",
+        ItemId.Furnace => "Furnace",
         _ => "Empty Hand"
     };
 
@@ -98,12 +116,14 @@ public partial class SurvivalSystem
             ItemId.Grass or ItemId.Dirt or ItemId.Sand => 0.45f,
             ItemId.Log or ItemId.Planks or ItemId.CraftingTable => tool switch
             {
+                ItemId.CopperAxe => 0.22f,
                 ItemId.StoneAxe => 0.35f,
                 ItemId.WoodAxe => 0.6f,
                 _ => 1.5f
             },
-            ItemId.Stone or ItemId.Copper => tool switch
+            ItemId.Stone or ItemId.Copper or ItemId.Furnace => tool switch
             {
+                ItemId.CopperPickaxe => 0.30f,
                 ItemId.StonePickaxe => 0.5f,
                 ItemId.WoodPickaxe => 0.95f,
                 _ => 3.5f
@@ -115,12 +135,13 @@ public partial class SurvivalSystem
     public ItemId GetBlockDrop(byte blockId)
     {
         ItemId tool = HeldItem.Id;
-        bool hasPick = tool is ItemId.WoodPickaxe or ItemId.StonePickaxe;
+        bool hasPick = tool is ItemId.WoodPickaxe or ItemId.StonePickaxe or ItemId.CopperPickaxe;
         return (ItemId)blockId switch
         {
             ItemId.Grass => ItemId.Dirt,
             ItemId.Stone => hasPick ? ItemId.Stone : ItemId.None,
             ItemId.Copper => hasPick ? ItemId.Copper : ItemId.None,
+            ItemId.Furnace => hasPick ? ItemId.Furnace : ItemId.None,
             ItemId.Leaves => ItemId.None,
             _ => (ItemId)blockId
         };
