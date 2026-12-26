@@ -1,7 +1,7 @@
 # AGENTS.md — C# VoxelEngine
 
 ## Project Overview
-A lightweight, dependency-minimal 3D voxel sandbox and mechanical contraption game written in **C# (.NET 8/10)** using **Raylib-cs**. Designed from scratch with zero external game-engine bloat, targeting 144 FPS rendering, Survival physics, infinite multi-chunk terrain, passive mobs, and Create-style rotating/moving voxel sub-grids.
+A lightweight, dependency-minimal 3D Survival voxel sandbox written in **C# (.NET 8/10)** using **Raylib-cs**. Designed from scratch with zero external game-engine bloat, targeting 144 FPS rendering, Survival AABB physics, and infinite multi-chunk terrain.
 
 ## Build & Run Commands
 - **Run locally:** `dotnet run`
@@ -12,7 +12,8 @@ A lightweight, dependency-minimal 3D voxel sandbox and mechanical contraption ga
 
 ## Architecture & File Map
 - `Program.cs`: Entry point, 144 FPS game loop, Survival player camera/input controller, hotbar selection (`1–6` + scroll), and 2D HUD rendering.
-- `VoxelWorld.cs`: Manages infinite chunk streaming (`Dictionary<(int X, int Z), VoxelChunk>` with `RenderDistance = 2`), world-space block lookups/edits with border dirty-flagging, axis-independent AABB collision (`MoveBox`), Amanatides & Woo DDA raycasting, and `Cow` entity AI + rendering.
+- `VoxelWorld.cs`: Manages infinite chunk streaming (`Dictionary<(int X, int Z), VoxelChunk>` with `RenderDistance = 2`) and world-space block lookups/edits with cross-chunk border dirty-flagging.
+- `VoxelPhysics.cs`: Static physics utilities containing axis-independent AABB collision (`MoveBox`) and Amanatides & Woo DDA voxel raycasting (`Raycast`).
 - `VoxelChunk.cs`: 16×16×16 chunk voxel array (`byte[,,]`), world-offset mesh generation with cross-chunk neighbor face culling using safe C# `Span<T>` buffers, and procedural 128×16 `atlas.png` texture generation.
 - `atlas.png`: Auto-generated 16×16-per-tile pixel-art texture strip (8 tiles wide). If deleted, `VoxelChunk.LoadOrGenerateAtlas()` regenerates it automatically.
 
@@ -21,7 +22,7 @@ A lightweight, dependency-minimal 3D voxel sandbox and mechanical contraption ga
 - **No Heavy Engines or Java/Luau:** Stick strictly to standard C# and `Raylib-cs` APIs.
 - **Mesh & Texture Lifecycle:** Always call `UnloadMesh()` before rebuilding a dirty chunk mesh and when unloading far chunks (`IDisposable`), and always call `UnloadTexture()` before `CloseWindow()`.
 - **Coordinate & Winding Order:** Counter-clockwise quad winding (`{ 0, 1, 2, 0, 2, 3 }`) with `TextureFilter.Point` for crisp nearest-neighbor pixel art.
-- **Physics Stability:** Clamp frame delta time (`MathF.Min(GetFrameTime(), 0.05f)`) and resolve AABB collisions independently per axis (`X`, `Z`, `Y`) via `VoxelWorld.MoveBox()` to allow smooth wall sliding and 1-block auto-jumping for mobs.
+- **Physics Stability:** Clamp frame delta time (`MathF.Min(GetFrameTime(), 0.05f)`) and resolve AABB collisions independently per axis (`X`, `Z`, `Y`) via `VoxelPhysics.MoveBox()` to allow smooth wall sliding and prevent tunneling.
 
 ## Block ID Registry
 - `0`: Air
@@ -32,6 +33,5 @@ A lightweight, dependency-minimal 3D voxel sandbox and mechanical contraption ga
 - `5`: Copper (tile `6`)
 - `6`: Dirt (tile `2`)
 
-## Planned Architecture (Keep Compatible)
-- **Create-Style Contraptions:** Represent rotating gears, windmills, and moving contraptions as separate `VoxelChunk` sub-grids rendered with custom `Matrix4x4` transforms rather than snapping to the world grid.
-- **Cow Interactions:** Extend `Cow` entities in `VoxelWorld.cs` with right-click milking into Milk Buckets.
+## Planned Features (Deferred)
+- **Mobs:** Re-introduce passive cow entities (`// Cows will be back later` in `VoxelWorld.cs`).
