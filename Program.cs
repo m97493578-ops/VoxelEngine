@@ -38,7 +38,10 @@ class Program
 
         chunk.GenerateTerrain();
         chunk.RebuildIfDirty();
+
         Material material = LoadMaterialDefault();
+        Texture2D atlas = VoxelChunk.LoadOrGenerateAtlas();
+        SetMaterialTexture(ref material, MaterialMapIndex.Albedo, atlas);
 
         while (!WindowShouldClose())
         {
@@ -78,6 +81,7 @@ class Program
             EndDrawing();
         }
 
+        UnloadTexture(atlas);
         chunk.Dispose();
         CloseWindow();
     }
