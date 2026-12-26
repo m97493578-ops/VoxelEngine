@@ -1,7 +1,7 @@
 # AGENTS.md — C# VoxelEngine
 
 ## Project Overview
-A lightweight, dependency-minimal 3D voxel sandbox and mechanical contraption game written in **C# (.NET 8/10)** using **Raylib-cs**. Designed from scratch with zero external game-engine bloat, targeting high-FPS rendering, Survival physics, and Create-style rotating/moving voxel sub-grids.
+A lightweight, dependency-minimal 3D voxel sandbox and mechanical contraption game written in **C# (.NET 8/10)** using **Raylib-cs**. Designed from scratch with zero external game-engine bloat, targeting 144 FPS rendering, Survival physics, infinite multi-chunk terrain, passive mobs, and Create-style rotating/moving voxel sub-grids.
 
 ## Build & Run Commands
 - **Run locally:** `dotnet run`
@@ -11,16 +11,17 @@ A lightweight, dependency-minimal 3D voxel sandbox and mechanical contraption ga
 - **Self-contained release (Linux):** `dotnet publish -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true`
 
 ## Architecture & File Map
-- `Program.cs`: Main window lifecycle, 144 FPS game loop, Survival player controller (AABB collision, gravity, jumping), Amanatides & Woo DDA voxel raycasting, hotbar input (`1–6` + scroll), and 2D HUD rendering.
-- `VoxelChunk.cs`: 16×16×16 chunk voxel array (`byte[,,]`), face-culled mesh generation using safe C# `Span<T>` buffers, procedural 128×16 `atlas.png` texture generation, and `Draw(Material, Matrix4x4)` rendering.
+- `Program.cs`: Entry point, 144 FPS game loop, Survival player camera/input controller, hotbar selection (`1–6` + scroll), and 2D HUD rendering.
+- `VoxelWorld.cs`: Manages infinite chunk streaming (`Dictionary<(int X, int Z), VoxelChunk>` with `RenderDistance = 2`), world-space block lookups/edits with border dirty-flagging, axis-independent AABB collision (`MoveBox`), Amanatides & Woo DDA raycasting, and `Cow` entity AI + rendering.
+- `VoxelChunk.cs`: 16×16×16 chunk voxel array (`byte[,,]`), world-offset mesh generation with cross-chunk neighbor face culling using safe C# `Span<T>` buffers, and procedural 128×16 `atlas.png` texture generation.
 - `atlas.png`: Auto-generated 16×16-per-tile pixel-art texture strip (8 tiles wide). If deleted, `VoxelChunk.LoadOrGenerateAtlas()` regenerates it automatically.
 
 ## Coding Conventions & Constraints
 - **No `unsafe` Code:** Keep all mesh allocations safe using `mesh.VerticesAs<Vector3>()`, `mesh.NormalsAs<Vector3>()`, `mesh.TexCoordsAs<Vector2>()`, and `mesh.ColorsAs<Color>()`.
 - **No Heavy Engines or Java/Luau:** Stick strictly to standard C# and `Raylib-cs` APIs.
-- **Mesh Memory Management:** Always call `UnloadMesh()` before rebuilding a dirty chunk mesh and on shutdown (`IDisposable`), and always call `UnloadTexture()` before `CloseWindow()`.
+- **Mesh & Texture Lifecycle:** Always call `UnloadMesh()` before rebuilding a dirty chunk mesh and when unloading far chunks (`IDisposable`), and always call `UnloadTexture()` before `CloseWindow()`.
 - **Coordinate & Winding Order:** Counter-clockwise quad winding (`{ 0, 1, 2, 0, 2, 3 }`) with `TextureFilter.Point` for crisp nearest-neighbor pixel art.
-- **Physics Stability:** Clamp frame delta time (`MathF.Min(GetFrameTime(), 0.05f)`) and resolve AABB collisions independently per axis (`X`, `Z`, `Y`) to allow smooth wall sliding and prevent tunneling.
+- **Physics Stability:** Clamp frame delta time (`MathF.Min(GetFrameTime(), 0.05f)`) and resolve AABB collisions independently per axis (`X`, `Z`, `Y`) via `VoxelWorld.MoveBox()` to allow smooth wall sliding and 1-block auto-jumping for mobs.
 
 ## Block ID Registry
 - `0`: Air
@@ -33,4 +34,4 @@ A lightweight, dependency-minimal 3D voxel sandbox and mechanical contraption ga
 
 ## Planned Architecture (Keep Compatible)
 - **Create-Style Contraptions:** Represent rotating gears, windmills, and moving contraptions as separate `VoxelChunk` sub-grids rendered with custom `Matrix4x4` transforms rather than snapping to the world grid.
-- **Multi-Chunk World:** Scale single chunks into a `Dictionary<(int X, int Y, int Z), VoxelChunk>` world manager with cross-chunk neighbor face culling.
+- **Cow Interactions:** Extend `Cow` entities in `VoxelWorld.cs` with right-click milking into Milk Buckets.
