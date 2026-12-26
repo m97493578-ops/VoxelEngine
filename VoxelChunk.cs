@@ -15,6 +15,7 @@ public class VoxelChunk : IDisposable
     private Mesh _mesh;
     private bool _hasMesh = false;
     public bool IsDirty { get; set; } = true;
+    public bool IsModified { get; set; } = false;
 
     private static readonly Vector3[] Normals = {
         new(0, 1, 0), new(0, -1, 0), new(-1, 0, 0),
@@ -44,23 +45,36 @@ public class VoxelChunk : IDisposable
 
     public static int GetBlockTile(byte block, int face) => block switch
     {
-        1 => face == 0 ? 0 : (face == 1 ? 2 : 1), // Grass
-        2 => 3, // Stone
-        3 => 4, // Wood Planks
-        4 => 5, // Sand
-        5 => 6, // Copper
-        6 => 2, // Dirt
-        7 => 7, // Oak Log
-        8 => 8, // Oak Leaves
-        9 => face == 0 ? 9 : 4, // Crafting Table (Grid top, plank sides)
+        1 => face == 0 ? 0 : (face == 1 ? 2 : 1),
+        2 => 3,
+        3 => 4,
+        4 => 5,
+        5 => 6,
+        6 => 2,
+        7 => 7,
+        8 => 8,
+        9 => face == 0 ? 9 : 4,
         _ => 3
     };
+
+    public byte[] GetRawBlocks()
+    {
+        byte[] flat = new byte[Width * Height * Width];
+        Buffer.BlockCopy(_blocks, 0, flat, 0, flat.Length);
+        return flat;
+    }
+
+    public void LoadRawBlocks(byte[] flat)
+    {
+        Buffer.BlockCopy(flat, 0, _blocks, 0, flat.Length);
+        IsModified = true;
+        IsDirty = true;
+    }
 
     public void GenerateTerrain()
     {
         int[,] surfaceHeights = new int[Width, Width];
 
-        // 1. Base rolling hills + 3D underground caves
         for (int x = 0; x < Width; x++)
         for (int z = 0; z < Width; z++)
         {
@@ -74,11 +88,10 @@ public class VoxelChunk : IDisposable
 
             for (int y = 0; y <= height; y++)
             {
-                // Carve 3D underground caves below surface
                 if (y > 1 && y < height - 2)
                 {
                     float cave = MathF.Sin(wx * 0.18f) * MathF.Cos(y * 0.25f) + MathF.Sin(wz * 0.18f + y * 0.15f);
-                    if (cave > 1.05f) continue; // Air pocket!
+                    if (cave > 1.05f) continue;
                 }
 
                 if (y < height - 2) _blocks[x, y, z] = (byte)ItemId.Stone;
@@ -87,7 +100,6 @@ public class VoxelChunk : IDisposable
             }
         }
 
-        // 2. Deterministic Oak Trees (placed away from chunk edges so canopies don't clip)
         var rng = new Random(HashCode.Combine(ChunkX, ChunkZ, 2026));
         int treeAttempts = rng.Next(1, 4);
         for (int t = 0; t < treeAttempts; t++)
@@ -120,6 +132,7 @@ public class VoxelChunk : IDisposable
     {
         if (x < 0 || y < 0 || z < 0 || x >= Width || y >= Height || z >= Width) return;
         _blocks[x, y, z] = id;
+        IsModified = true;
         IsDirty = true;
     }
 

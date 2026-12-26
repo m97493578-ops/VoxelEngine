@@ -10,6 +10,14 @@ public class VoxelWorld : IDisposable
     private const int RenderDistance = 2;
 
     public int LoadedChunkCount => _chunks.Count;
+    public IEnumerable<VoxelChunk> GetModifiedChunks() => _chunks.Values.Where(c => c.IsModified);
+
+    public void LoadSavedChunk(int cx, int cz, byte[] rawBlocks)
+    {
+        var chunk = new VoxelChunk(cx, cz);
+        chunk.LoadRawBlocks(rawBlocks);
+        _chunks[(cx, cz)] = chunk;
+    }
 
     public void UpdateChunksAround(Vector3 playerPos)
     {
@@ -33,7 +41,8 @@ public class VoxelWorld : IDisposable
 
         if (!added) return;
 
-        foreach (var key in _chunks.Keys.Where(k => Math.Abs(k.X - pcx) > RenderDistance + 1 || Math.Abs(k.Z - pcz) > RenderDistance + 1).ToList())
+        // Only unload unmodified chunks so your builds stay in memory until saved
+        foreach (var key in _chunks.Keys.Where(k => !_chunks[k].IsModified && (Math.Abs(k.X - pcx) > RenderDistance + 1 || Math.Abs(k.Z - pcz) > RenderDistance + 1)).ToList())
         {
             _chunks[key].Dispose();
             _chunks.Remove(key);

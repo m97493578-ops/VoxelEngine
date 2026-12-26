@@ -10,7 +10,8 @@ class Program
     static readonly SurvivalSystem survival = new();
     static readonly PlayerController player = new();
 
-    static float timeOfDay = 0.50f; // 0.50 = 12:00 Noon
+    static float timeOfDay = 0.50f;
+    static float saveToastTimer = 0f;
     const float DayLengthSeconds = 180f;
 
     static void Main()
@@ -20,6 +21,10 @@ class Program
         DisableCursor();
 
         Camera3D camera = new() { Up = Vector3.UnitY, FovY = 70f, Projection = CameraProjection.Perspective };
+
+        if (WorldStorage.TryLoad(world, player, survival, ref timeOfDay))
+            saveToastTimer = 2.5f;
+
         world.UpdateChunksAround(player.Pos);
 
         Material material = LoadMaterialDefault();
@@ -29,6 +34,14 @@ class Program
         while (!WindowShouldClose())
         {
             float dt = MathF.Min(GetFrameTime(), 0.05f);
+            if (saveToastTimer > 0f) saveToastTimer -= dt;
+
+            if (IsKeyPressed(KeyboardKey.F5))
+            {
+                WorldStorage.Save(world, player, survival, timeOfDay);
+                saveToastTimer = 2.0f;
+            }
+
             UpdateDayNightCycle(dt, ref material, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos);
 
             if (IsKeyPressed(KeyboardKey.E) && !player.IsCreative)
@@ -77,6 +90,7 @@ class Program
             EndDrawing();
         }
 
+        WorldStorage.Save(world, player, survival, timeOfDay);
         UnloadTexture(atlas);
         world.Dispose();
         CloseWindow();
@@ -145,7 +159,10 @@ class Program
         string modeText = player.IsCreative ? "CREATIVE" : (nearTable ? "SURVIVAL [E: Craft Table]" : "SURVIVAL [E: Craft]");
 
         DrawFPS(10, 10);
-        DrawText($"Mode: {modeText} [C] | Time: {hour:D2}:{minute:D2} [T] | Y: {(int)player.Pos.Y}/{VoxelChunk.Height}", 10, 35, 20, Color.White);
+        DrawText($"Mode: {modeText} [C] | Time: {hour:D2}:{minute:D2} [T] | Save [F5]", 10, 35, 20, Color.White);
+
+        if (saveToastTimer > 0f)
+            DrawText("World Saved (world.dat)", 10, 62, 18, Color.Lime);
 
         int slotSize = 54;
         int startX = 640 - (9 * slotSize) / 2;
