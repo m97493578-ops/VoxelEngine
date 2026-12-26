@@ -93,10 +93,11 @@ class Program
         if (IsKeyPressed(KeyboardKey.Three)) selectedBlock = 3;
         if (IsKeyPressed(KeyboardKey.Four)) selectedBlock = 4;
         if (IsKeyPressed(KeyboardKey.Five)) selectedBlock = 5;
+        if (IsKeyPressed(KeyboardKey.Six)) selectedBlock = 6;
 
         float wheel = GetMouseWheelMove();
-        if (wheel > 0) selectedBlock = (byte)(selectedBlock == 1 ? 5 : selectedBlock - 1);
-        else if (wheel < 0) selectedBlock = (byte)(selectedBlock == 5 ? 1 : selectedBlock + 1);
+        if (wheel > 0) selectedBlock = (byte)(selectedBlock == 1 ? 6 : selectedBlock - 1);
+        else if (wheel < 0) selectedBlock = (byte)(selectedBlock == 6 ? 1 : selectedBlock + 1);
     }
 
     static void DrawHUD(Texture2D atlas)
@@ -105,13 +106,13 @@ class Program
         DrawLine(640, 360 - 8, 640, 360 + 8, Color.White);
 
         DrawFPS(10, 10);
-        DrawText("WASD: Walk | SPACE: Jump | LMB: Break | RMB: Place | 1-5 / Scroll: Block", 10, 35, 20, Color.DarkGray);
+        DrawText("WASD: Walk | SPACE: Jump | LMB: Break | RMB: Place | 1-6 / Scroll: Block", 10, 35, 20, Color.DarkGray);
 
         int slotSize = 54;
-        int startX = 640 - (5 * slotSize) / 2;
+        int startX = 640 - (6 * slotSize) / 2;
         int y = 645;
 
-        for (byte i = 1; i <= 5; i++)
+        for (byte i = 1; i <= 6; i++)
         {
             int x = startX + (i - 1) * slotSize;
             DrawRectangle(x, y, slotSize - 4, slotSize - 4, new Color(25, 25, 28, 190));

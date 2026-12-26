@@ -12,14 +12,15 @@ public class VoxelChunk : IDisposable
     private bool _hasMesh = false;
     public bool IsDirty { get; private set; } = true;
 
-    public static readonly string[] BlockNames = { "Air", "Grass", "Stone", "Wood", "Sand", "Copper" };
+    public static readonly string[] BlockNames = { "Air", "Grass", "Stone", "Wood", "Sand", "Copper", "Dirt" };
     public static readonly Color[] BlockColors = {
         Color.Blank,
-        new(70, 180, 70, 255),
-        new(130, 130, 135, 255),
-        new(160, 110, 60, 255),
-        new(225, 210, 145, 255),
-        new(205, 115, 75, 255)
+        new(70, 180, 70, 255),   // 1: Grass
+        new(130, 130, 135, 255), // 2: Stone
+        new(160, 110, 60, 255),  // 3: Wood
+        new(225, 210, 145, 255), // 4: Sand
+        new(205, 115, 75, 255),  // 5: Copper
+        new(134, 96, 67, 255)    // 6: Dirt
     };
 
     private static readonly Vector3[] Normals = {
@@ -101,6 +102,7 @@ public class VoxelChunk : IDisposable
         3 => 4, // Wood
         4 => 5, // Sand
         5 => 6, // Copper
+        6 => 2, // Dirt
         _ => 7
     };
 
@@ -112,9 +114,9 @@ public class VoxelChunk : IDisposable
             int height = (int)(MathF.Sin(x * 0.35f) * 3f + MathF.Cos(z * 0.35f) * 3f) + 6;
             for (int y = 0; y < Size; y++)
             {
-                if (y < height - 2) _blocks[x, y, z] = 3;
-                else if (y < height) _blocks[x, y, z] = 2;
-                else if (y == height) _blocks[x, y, z] = 1;
+                if (y < height - 2) _blocks[x, y, z] = 2;      // Stone
+                else if (y < height) _blocks[x, y, z] = 6;     // Dirt
+                else if (y == height) _blocks[x, y, z] = 1;    // Grass
             }
         }
         IsDirty = true;
