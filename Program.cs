@@ -77,7 +77,7 @@ class Program
                 DrawCubeWires(hitBlock + new Vector3(0.5f), 1.01f, 1.01f, 1.01f, Color.Black);
             EndMode3D();
 
-            DrawHUD();
+            DrawHUD(atlas);
             EndDrawing();
         }
 
@@ -99,7 +99,7 @@ class Program
         else if (wheel < 0) selectedBlock = (byte)(selectedBlock == 5 ? 1 : selectedBlock + 1);
     }
 
-    static void DrawHUD()
+    static void DrawHUD(Texture2D atlas)
     {
         DrawLine(640 - 8, 360, 640 + 8, 360, Color.White);
         DrawLine(640, 360 - 8, 640, 360 + 8, Color.White);
@@ -107,15 +107,22 @@ class Program
         DrawFPS(10, 10);
         DrawText("WASD: Walk | SPACE: Jump | LMB: Break | RMB: Place | 1-5 / Scroll: Block", 10, 35, 20, Color.DarkGray);
 
-        int slotSize = 50;
+        int slotSize = 54;
         int startX = 640 - (5 * slotSize) / 2;
-        int y = 650;
+        int y = 645;
 
         for (byte i = 1; i <= 5; i++)
         {
             int x = startX + (i - 1) * slotSize;
-            DrawRectangle(x, y, slotSize - 4, slotSize - 4, new Color(30, 30, 30, 180));
-            DrawRectangle(x + 8, y + 8, slotSize - 20, slotSize - 20, VoxelChunk.BlockColors[i]);
+            DrawRectangle(x, y, slotSize - 4, slotSize - 4, new Color(25, 25, 28, 190));
+
+            int tileIndex = VoxelChunk.GetTileIndex(i, 2);
+            Rectangle src = new(tileIndex * 16f, 0f, 16f, 16f);
+            Rectangle dest = new(x + 7, y + 7, slotSize - 18, slotSize - 18);
+            DrawTexturePro(atlas, src, dest, Vector2.Zero, 0f, Color.White);
+
+            DrawText(i.ToString(), x + 4, y + 3, 12, Color.LightGray);
+
             if (i == selectedBlock)
                 DrawRectangleLinesEx(new Rectangle(x - 2, y - 2, slotSize, slotSize), 3, Color.White);
         }

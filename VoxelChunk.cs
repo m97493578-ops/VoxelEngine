@@ -94,7 +94,7 @@ public class VoxelChunk : IDisposable
         (byte)255
     );
 
-    private static int GetTileIndex(byte block, int face) => block switch
+    public static int GetTileIndex(byte block, int face) => block switch
     {
         1 => face == 0 ? 0 : (face == 1 ? 2 : 1), // Grass: Top=0, Bottom=2, Sides=1
         2 => 3, // Stone
