@@ -1,7 +1,7 @@
 # AGENTS.md — C# VoxelEngine
 
 ## Project Overview
-A lightweight, dependency-minimal 3D Survival voxel sandbox written in **C# (.NET 8/10)** using **Raylib-cs**. Designed from scratch with zero external game-engine bloat, targeting 144 FPS rendering, Survival AABB physics, and infinite multi-chunk terrain.
+A lightweight, dependency-minimal 3D Survival voxel sandbox written in **C# (.NET 11.0)** using **Raylib-cs 8.1.0**. Designed from scratch with zero external game-engine bloat, targeting 144 FPS rendering, Survival AABB physics, infinite multi-chunk terrain, a dynamic day/night cycle, and external `.pck` asset packaging.
 
 ## Build & Run Commands
 - **Run locally:** `dotnet run`
@@ -11,14 +11,16 @@ A lightweight, dependency-minimal 3D Survival voxel sandbox written in **C# (.NE
 - **Self-contained release (Linux):** `dotnet publish -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true`
 
 ## Architecture & File Map
-- `Program.cs`: Entry point, 144 FPS game loop, Survival player camera/input controller, hotbar selection (`1–6` + scroll), and 2D HUD rendering.
+- `VoxelEngine.csproj`: Targets `net11.0` with `Raylib-cs 8.1.0`, `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>` for material map tinting, and automatic copy-to-output rules for `assets.pck`.
+- `Program.cs`: Entry point, 144 FPS game loop, dynamic day/night cycle (`timeOfDay` + orbiting Sun/Moon + albedo material tinting), Survival player camera/input controller, hotbar selection (`1–6` + scroll), and 2D HUD rendering.
 - `VoxelWorld.cs`: Manages infinite chunk streaming (`Dictionary<(int X, int Z), VoxelChunk>` with `RenderDistance = 2`) and world-space block lookups/edits with cross-chunk border dirty-flagging.
 - `VoxelPhysics.cs`: Static physics utilities containing axis-independent AABB collision (`MoveBox`) and Amanatides & Woo DDA voxel raycasting (`Raycast`).
-- `VoxelChunk.cs`: 16×16×16 chunk voxel array (`byte[,,]`), world-offset mesh generation with cross-chunk neighbor face culling using safe C# `Span<T>` buffers, and procedural 128×16 `atlas.png` texture generation.
-- `atlas.png`: Auto-generated 16×16-per-tile pixel-art texture strip (8 tiles wide). If deleted, `VoxelChunk.LoadOrGenerateAtlas()` regenerates it automatically.
+- `VoxelChunk.cs`: 16×16×16 chunk voxel array (`byte[,,]`) and world-offset mesh generation with cross-chunk neighbor face culling using safe C# `Span<T>` buffers.
+- `AssetPacker.cs`: Packs and loads `textures/atlas.png` directly from `assets.pck` into GPU memory via `LoadImageFromMemory`. If `assets.pck` is missing, it procedurally generates the 128×16 pixel-art atlas and creates `assets.pck` automatically.
+- `assets.pck`: External compressed asset archive containing `textures/atlas.png` (8 tiles wide, 16×16 pixels per tile).
 
 ## Coding Conventions & Constraints
-- **No `unsafe` Code:** Keep all mesh allocations safe using `mesh.VerticesAs<Vector3>()`, `mesh.NormalsAs<Vector3>()`, `mesh.TexCoordsAs<Vector2>()`, and `mesh.ColorsAs<Color>()`.
+- **Mesh Buffers:** Keep chunk mesh allocations safe using `mesh.VerticesAs<Vector3>()`, `mesh.NormalsAs<Vector3>()`, `mesh.TexCoordsAs<Vector2>()`, and `mesh.ColorsAs<Color>()`. (`unsafe` is used strictly for `material.Maps` color tinting in `UpdateDayNightCycle`).
 - **No Heavy Engines or Java/Luau:** Stick strictly to standard C# and `Raylib-cs` APIs.
 - **Mesh & Texture Lifecycle:** Always call `UnloadMesh()` before rebuilding a dirty chunk mesh and when unloading far chunks (`IDisposable`), and always call `UnloadTexture()` before `CloseWindow()`.
 - **Coordinate & Winding Order:** Counter-clockwise quad winding (`{ 0, 1, 2, 0, 2, 3 }`) with `TextureFilter.Point` for crisp nearest-neighbor pixel art.
@@ -34,4 +36,4 @@ A lightweight, dependency-minimal 3D Survival voxel sandbox written in **C# (.NE
 - `6`: Dirt (tile `2`)
 
 ## Planned Features (Deferred)
-- **Mobs:** Re-introduce passive cow entities (`// Cows will be back later` in `VoxelWorld.cs`).
+- **Debug World & Mobs:** Re-introduce passive cow entities (`// Cows will be back later` in `VoxelWorld.cs`) inside a fenced Debug World alongside Mr. Cow's memorial monument (`12/25/26 - 12/25/26`).
