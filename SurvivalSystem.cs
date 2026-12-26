@@ -10,7 +10,8 @@ public enum ItemId : byte
     Grass = 1, Stone = 2, Planks = 3, Sand = 4, Copper = 5, Dirt = 6,
     Log = 7, Leaves = 8, CraftingTable = 9,
     Stick = 10, WoodPickaxe = 11, WoodAxe = 12, WoodSword = 13,
-    StonePickaxe = 14, StoneAxe = 15, StoneSword = 16
+    StonePickaxe = 14, StoneAxe = 15, StoneSword = 16,
+    Torch = 17
 }
 
 public struct ItemStack
@@ -34,6 +35,7 @@ public class SurvivalSystem
     public static readonly Recipe[] Recipes = {
         new("4x Wood Planks (from Log)", ItemId.Planks, 4, false, [(ItemId.Log, 1)]),
         new("4x Sticks (from Planks)", ItemId.Stick, 4, false, [(ItemId.Planks, 2)]),
+        new("4x Torches (Stick + Planks)", ItemId.Torch, 4, false, [(ItemId.Stick, 1), (ItemId.Planks, 1)]),
         new("Crafting Table (4 Planks)", ItemId.CraftingTable, 1, false, [(ItemId.Planks, 4)]),
         new("Wooden Pickaxe", ItemId.WoodPickaxe, 1, true, [(ItemId.Planks, 3), (ItemId.Stick, 2)]),
         new("Wooden Axe", ItemId.WoodAxe, 1, true, [(ItemId.Planks, 3), (ItemId.Stick, 2)]),
@@ -43,26 +45,16 @@ public class SurvivalSystem
         new("Stone Sword", ItemId.StoneSword, 1, true, [(ItemId.Stone, 2), (ItemId.Stick, 1)])
     };
 
-    public static bool IsPlaceableBlock(ItemId id) => (byte)id >= 1 && (byte)id <= 9;
+    public static bool IsPlaceableBlock(ItemId id) => ((byte)id >= 1 && (byte)id <= 9) || id == ItemId.Torch;
 
     public static int GetItemTile(ItemId id) => id switch
     {
-        ItemId.Grass => 1,
-        ItemId.Stone => 3,
-        ItemId.Planks => 4,
-        ItemId.Sand => 5,
-        ItemId.Copper => 6,
-        ItemId.Dirt => 2,
-        ItemId.Log => 7,
-        ItemId.Leaves => 8,
-        ItemId.CraftingTable => 9,
-        ItemId.Stick => 10,
-        ItemId.WoodPickaxe => 11,
-        ItemId.WoodAxe => 12,
-        ItemId.WoodSword => 13,
-        ItemId.StonePickaxe => 14,
-        ItemId.StoneAxe => 15,
-        ItemId.StoneSword => 13, // Reuses sword sprite tinted gray
+        ItemId.Grass => 1, ItemId.Stone => 3, ItemId.Planks => 4,
+        ItemId.Sand => 5, ItemId.Copper => 6, ItemId.Dirt => 2,
+        ItemId.Log => 7, ItemId.Leaves => 8, ItemId.CraftingTable => 9,
+        ItemId.Stick => 10, ItemId.WoodPickaxe => 11, ItemId.WoodAxe => 12,
+        ItemId.WoodSword => 13, ItemId.StonePickaxe => 14, ItemId.StoneAxe => 15,
+        ItemId.StoneSword => 13, ItemId.Torch => 16,
         _ => 0
     };
 
@@ -74,13 +66,14 @@ public class SurvivalSystem
         ItemId.Stick => "Stick", ItemId.WoodPickaxe => "Wooden Pickaxe", ItemId.WoodAxe => "Wooden Axe",
         ItemId.WoodSword => "Wooden Sword", ItemId.StonePickaxe => "Stone Pickaxe",
         ItemId.StoneAxe => "Stone Axe", ItemId.StoneSword => "Stone Sword",
+        ItemId.Torch => "Torch",
         _ => "Empty Hand"
     };
 
     public void AddItem(ItemId id, int count)
     {
         if (id == ItemId.None || count <= 0) return;
-        bool stackable = (byte)id <= 10;
+        bool stackable = (byte)id <= 10 || id == ItemId.Torch;
 
         if (stackable)
         {
@@ -137,6 +130,7 @@ public class SurvivalSystem
         ItemId tool = HeldItem.Id;
         return (ItemId)blockId switch
         {
+            ItemId.Torch => 0.05f,
             ItemId.Leaves => 0.25f,
             ItemId.Grass or ItemId.Dirt or ItemId.Sand => 0.45f,
             ItemId.Log or ItemId.Planks or ItemId.CraftingTable => tool switch
@@ -149,7 +143,7 @@ public class SurvivalSystem
             {
                 ItemId.StonePickaxe => 0.5f,
                 ItemId.WoodPickaxe => 0.95f,
-                _ => 3.5f // Slow by hand
+                _ => 3.5f
             },
             _ => 0.5f
         };
@@ -189,7 +183,7 @@ public class SurvivalSystem
         {
             BreakProgress = 0f;
             AddItem(GetBlockDrop(blockId), 1);
-            return true; // Block broken!
+            return true;
         }
         return false;
     }
@@ -198,24 +192,27 @@ public class SurvivalSystem
     {
         if (!CraftingOpen) return;
 
-        DrawRectangle(340, 110, 600, 490, new Color(20, 22, 26, 235));
-        DrawRectangleLines(340, 110, 600, 490, Color.White);
+        DrawRectangle(340, 95, 600, 520, new Color(20, 22, 26, 235));
+        DrawRectangleLines(340, 95, 600, 520, Color.White);
 
-        string header = nearTable ? "CRAFTING TABLE (Press 1-9 to Craft | E to Close)" : "HAND CRAFTING (Place & Stand Near Table for Tools | E to Close)";
-        DrawText(header, 360, 130, 18, nearTable ? Color.Lime : Color.Gold);
+        string header = nearTable ? "CRAFTING TABLE (Press 1-9 / 0 to Craft | E to Close)" : "HAND CRAFTING (Place & Stand Near Table for Tools | E to Close)";
+        DrawText(header, 360, 115, 17, nearTable ? Color.Lime : Color.Gold);
 
         for (int i = 0; i < Recipes.Length; i++)
         {
             Recipe r = Recipes[i];
-            int y = 170 + i * 44;
+            int y = 152 + i * 44;
             bool ok = CanCraft(r, nearTable);
             Color rowCol = ok ? Color.White : Color.Gray;
 
-            string reqText = string.Join(" + ", r.Inputs.Select(x => $"{x.Count}x {GetItemName(x.Id)}"));
-            DrawText($"[{i + 1}] {r.Name}", 365, y, 18, rowCol);
-            DrawText(reqText, 650, y + 2, 15, ok ? Color.LightGray : Color.DarkGray);
+            int keyNum = (i + 1) % 10;
+            KeyboardKey key = i == 9 ? KeyboardKey.Zero : (KeyboardKey.One + i);
 
-            if (IsKeyPressed(KeyboardKey.One + i) && ok)
+            string reqText = string.Join(" + ", r.Inputs.Select(x => $"{x.Count}x {GetItemName(x.Id)}"));
+            DrawText($"[{keyNum}] {r.Name}", 365, y, 18, rowCol);
+            DrawText(reqText, 665, y + 2, 15, ok ? Color.LightGray : Color.DarkGray);
+
+            if (IsKeyPressed(key) && ok)
                 Craft(r, nearTable);
         }
     }

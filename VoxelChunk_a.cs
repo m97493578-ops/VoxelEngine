@@ -1,10 +1,9 @@
 using System.Numerics;
 using Raylib_cs;
-using static Raylib_cs.Raylib;
 
 namespace VoxelEngine;
 
-public class VoxelChunk : IDisposable
+public partial class VoxelChunk : IDisposable
 {
     public const int Width = 16;
     public const int Height = 64;
@@ -12,36 +11,21 @@ public class VoxelChunk : IDisposable
     public readonly int ChunkZ;
 
     private readonly byte[,,] _blocks = new byte[Width, Height, Width];
+    private readonly byte[,,] _torchLight = new byte[Width, Height, Width];
+    private readonly byte[,,] _skyLight = new byte[Width, Height, Width];
+
     private Mesh _mesh;
     private bool _hasMesh = false;
     public bool IsDirty { get; set; } = true;
     public bool IsModified { get; set; } = false;
-
-    private static readonly Vector3[] Normals = {
-        new(0, 1, 0), new(0, -1, 0), new(-1, 0, 0),
-        new(1, 0, 0), new(0, 0, 1),  new(0, 0, -1)
-    };
-
-    private static readonly Vector3[,] FaceVerts = {
-        { new(0,1,0), new(0,1,1), new(1,1,1), new(1,1,0) },
-        { new(0,0,1), new(0,0,0), new(1,0,0), new(1,0,1) },
-        { new(0,0,0), new(0,0,1), new(0,1,1), new(0,1,0) },
-        { new(1,0,1), new(1,0,0), new(1,1,0), new(1,1,1) },
-        { new(0,0,1), new(1,0,1), new(1,1,1), new(0,1,1) },
-        { new(1,0,0), new(0,0,0), new(0,1,0), new(1,1,0) }
-    };
-
-    private static readonly Vector2[] QuadUVs = {
-        new(0f, 1f), new(1f, 1f), new(1f, 0f), new(0f, 0f)
-    };
-
-    private static readonly byte[] FaceShade = { 255, 130, 190, 210, 230, 170 };
 
     public VoxelChunk(int chunkX, int chunkZ)
     {
         ChunkX = chunkX;
         ChunkZ = chunkZ;
     }
+
+    public static bool IsOpaque(byte blockId) => blockId != 0 && blockId != (byte)ItemId.Torch && blockId != (byte)ItemId.Leaves;
 
     public static int GetBlockTile(byte block, int face) => block switch
     {
@@ -54,6 +38,7 @@ public class VoxelChunk : IDisposable
         7 => 7,
         8 => 8,
         9 => face == 0 ? 9 : 4,
+        17 => 16,
         _ => 3
     };
 
@@ -69,6 +54,32 @@ public class VoxelChunk : IDisposable
         Buffer.BlockCopy(flat, 0, _blocks, 0, flat.Length);
         IsModified = true;
         IsDirty = true;
+    }
+
+    public byte GetTorchLight(int x, int y, int z) => (x >= 0 && y >= 0 && z >= 0 && x < Width && y < Height && z < Width) ? _torchLight[x, y, z] : (byte)0;
+    public void SetTorchLight(int x, int y, int z, byte val) { if (x >= 0 && y >= 0 && z >= 0 && x < Width && y < Height && z < Width) _torchLight[x, y, z] = val; }
+    public byte GetSkyLight(int x, int y, int z) => (x >= 0 && y >= 0 && z >= 0 && x < Width && y < Height && z < Width) ? _skyLight[x, y, z] : (byte)15;
+
+    public void ClearLight()
+    {
+        Array.Clear(_torchLight);
+        Array.Clear(_skyLight);
+    }
+
+    public void ComputeColumnSkyLight()
+    {
+        for (int x = 0; x < Width; x++)
+        for (int z = 0; z < Width; z++)
+        {
+            byte light = 15;
+            for (int y = Height - 1; y >= 0; y--)
+            {
+                byte b = _blocks[x, y, z];
+                if (IsOpaque(b)) light = 0;
+                else if (b == (byte)ItemId.Leaves && light > 3) light -= 3;
+                _skyLight[x, y, z] = light;
+            }
+        }
     }
 
     public void GenerateTerrain()
@@ -140,78 +151,5 @@ public class VoxelChunk : IDisposable
     {
         if (x < 0 || y < 0 || z < 0 || x >= Width || y >= Height || z >= Width) return 0;
         return _blocks[x, y, z];
-    }
-
-    public void RebuildIfDirty(Func<int, int, int, bool> isWorldSolid)
-    {
-        if (!IsDirty) return;
-        if (_hasMesh) UnloadMesh(_mesh);
-
-        var verts = new List<Vector3>();
-        var norms = new List<Vector3>();
-        var uvs = new List<Vector2>();
-        var colors = new List<Color>();
-        int[] triOrder = { 0, 1, 2, 0, 2, 3 };
-        float tileW = 1f / AssetPacker.AtlasTiles;
-
-        int worldOffsetX = ChunkX * Width;
-        int worldOffsetZ = ChunkZ * Width;
-
-        for (int x = 0; x < Width; x++)
-        for (int y = 0; y < Height; y++)
-        for (int z = 0; z < Width; z++)
-        {
-            byte block = _blocks[x, y, z];
-            if (block == 0) continue;
-
-            for (int f = 0; f < 6; f++)
-            {
-                int wx = worldOffsetX + x + (int)Normals[f].X;
-                int wy = y + (int)Normals[f].Y;
-                int wz = worldOffsetZ + z + (int)Normals[f].Z;
-                if (isWorldSolid(wx, wy, wz)) continue;
-
-                byte shade = FaceShade[f];
-                Color tint = new(shade, shade, shade, (byte)255);
-                int tile = GetBlockTile(block, f);
-                float uOffset = tile * tileW;
-
-                Vector3 blockPos = new(worldOffsetX + x, y, worldOffsetZ + z);
-                foreach (int idx in triOrder)
-                {
-                    verts.Add(blockPos + FaceVerts[f, idx]);
-                    norms.Add(Normals[f]);
-                    uvs.Add(new Vector2(uOffset + QuadUVs[idx].X * tileW, QuadUVs[idx].Y));
-                    colors.Add(tint);
-                }
-            }
-        }
-
-        _mesh = new Mesh(verts.Count, verts.Count / 3);
-        _mesh.AllocVertices();
-        _mesh.AllocNormals();
-        _mesh.AllocTexCoords();
-        _mesh.AllocColors();
-
-        verts.CopyTo(_mesh.VerticesAs<Vector3>());
-        norms.CopyTo(_mesh.NormalsAs<Vector3>());
-        uvs.CopyTo(_mesh.TexCoordsAs<Vector2>());
-        colors.CopyTo(_mesh.ColorsAs<Color>());
-
-        UploadMesh(ref _mesh, false);
-        _hasMesh = true;
-        IsDirty = false;
-    }
-
-    public void Draw(Material material)
-    {
-        if (_hasMesh && _mesh.VertexCount > 0)
-            DrawMesh(_mesh, material, Matrix4x4.Identity);
-    }
-
-    public void Dispose()
-    {
-        if (_hasMesh)
-            UnloadMesh(_mesh);
     }
 }
