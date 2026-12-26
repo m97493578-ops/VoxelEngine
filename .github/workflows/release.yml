@@ -1,94 +1,66 @@
-name: Build and Release VoxelEngine
-
-on:
-  push:
-    tags:
-      - 'v*'
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Existing tag to build and release if missing (e.g., v0.0.6)'
-        required: true
-        type: string
-
-permissions:
-  contents: write
-
-env:
-  RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-
-jobs:
-  build:
-    name: Build (${{ matrix.rid }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            rid: win-x64
-            ext: .exe
-          - os: macos-latest
-            rid: osx-arm64
-            ext: ""
-          - os: ubuntu-latest
-            rid: linux-x64
-            ext: ""
-
-    steps:
-      - name: Checkout tag
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ env.RELEASE_TAG }}
-
-      - name: Setup .NET 11
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '11.0.x'
-          dotnet-quality: 'ga'
-
-      - name: Publish self-contained single-file binary
-        run: >
-          dotnet publish VoxelEngine.csproj
-          -c Release
-          -r ${{ matrix.rid }}
-          --self-contained true
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -o ./publish/${{ matrix.rid }}
-
-      - name: Ensure executable permissions (Unix)
-        if: runner.os != 'Windows'
-        run: chmod +x ./publish/${{ matrix.rid }}/VoxelEngine${{ matrix.ext }}
-
-      - name: Package release archive
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path ./artifacts | Out-Null
-          Compress-Archive -Path ./publish/${{ matrix.rid }}/* -DestinationPath ./artifacts/VoxelEngine-${{ env.RELEASE_TAG }}-${{ matrix.rid }}.zip
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: VoxelEngine-${{ matrix.rid }}
-          path: ./artifacts/VoxelEngine-${{ env.RELEASE_TAG }}-${{ matrix.rid }}.zip
-
   release:
     name: Create or Update GitHub Release
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
           path: ./artifacts
           merge-multiple: true
 
-      - name: Create GitHub Release (if missing) and attach binaries
+      - name: Generate changelog from commits
+        id: changelog
+        shell: bash
+        run: |
+          CURRENT_TAG="${{ env.RELEASE_TAG }}"
+          PREV_TAG=$(git tag --sort=-creatordate | grep -v "^${CURRENT_TAG}$" | head -n 1 || true)
+
+          if [ -n "$PREV_TAG" ]; then
+            RANGE="${PREV_TAG}..${CURRENT_TAG}"
+            COMPARE_LINE="**Full Changelog**: https://github.com{{ github.repository }}/compare/${PREV_TAG}...${CURRENT_TAG}"
+          else
+            RANGE="${CURRENT_TAG}"
+            COMPARE_LINE=""
+          fi
+
+          FEATURES=$(git log "$RANGE" --pretty=format:"- %s (%h)" --grep="^feat" || true)
+          FIXES=$(git log "$RANGE" --pretty=format:"- %s (%h)" --grep="^fix" || true)
+          OTHER=$(git log "$RANGE" --pretty=format:"- %s (%h)" --invert-grep --grep="^feat" --grep="^fix" --grep="^docs" --grep="^ci" || true)
+
+          {
+            echo "notes<<EOF"
+            if [ -n "$FEATURES" ]; then
+              echo "### ✨ Features"
+              echo "$FEATURES"
+              echo ""
+            fi
+            if [ -n "$FIXES" ]; then
+              echo "### 🐛 Bug Fixes"
+              echo "$FIXES"
+              echo ""
+            fi
+            if [ -n "$OTHER" ]; then
+              echo "### 🔧 Changes"
+              echo "$OTHER"
+              echo ""
+            fi
+            if [ -n "$COMPARE_LINE" ]; then
+              echo "$COMPARE_LINE"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create or Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: ${{ env.RELEASE_TAG }}
-          generate_release_notes: true
+          body: ${{ steps.changelog.outputs.notes }}
           fail_on_unmatched_files: true
           files: ./artifacts/*.zip
