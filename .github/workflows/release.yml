@@ -54,7 +54,6 @@ jobs:
           -r ${{ matrix.rid }}
           --self-contained true
           -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
           -o ./publish/${{ matrix.rid }}
 
       - name: Ensure executable permissions (Unix)
@@ -94,7 +93,7 @@ jobs:
         shell: bash
         run: |
           CURRENT_TAG="${{ env.RELEASE_TAG }}"
-          PREV_TAG=$(git tag --sort=-creatordate | grep -v "^${CURRENT_TAG}$" | head -n 1 || true)
+          PREV_TAG=$(git tag --sort=-v:refname | awk -v cur="$CURRENT_TAG" 'found {print; exit} $0 == cur {found=1}')
 
           if [ -n "$PREV_TAG" ]; then
             RANGE="${PREV_TAG}..${CURRENT_TAG}"
@@ -136,7 +135,7 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: ${{ env.RELEASE_TAG }}
+          draft: false
           body: ${{ steps.changelog.outputs.notes }}
           fail_on_unmatched_files: true
           files: ./artifacts/*.zip
-
