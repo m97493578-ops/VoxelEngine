@@ -6,11 +6,12 @@ namespace VoxelEngine;
 
 public class VoxelChunk : IDisposable
 {
-    public const int Size = 16;
+    public const int Width = 16;
+    public const int Height = 64;
     public readonly int ChunkX;
     public readonly int ChunkZ;
 
-    private readonly byte[,,] _blocks = new byte[Size, Size, Size];
+    private readonly byte[,,] _blocks = new byte[Width, Height, Width];
     private Mesh _mesh;
     private bool _hasMesh = false;
     public bool IsDirty { get; set; } = true;
@@ -66,17 +67,17 @@ public class VoxelChunk : IDisposable
 
     public void GenerateTerrain()
     {
-        for (int x = 0; x < Size; x++)
-        for (int z = 0; z < Size; z++)
+        for (int x = 0; x < Width; x++)
+        for (int z = 0; z < Width; z++)
         {
-            int wx = ChunkX * Size + x;
-            int wz = ChunkZ * Size + z;
+            int wx = ChunkX * Width + x;
+            int wz = ChunkZ * Width + z;
 
             float h = MathF.Sin(wx * 0.12f) * 3.5f + MathF.Cos(wz * 0.12f) * 3.5f
-                    + MathF.Sin((wx + wz) * 0.05f) * 2.5f + 7f;
-            int height = Math.Clamp((int)h, 1, Size - 2);
+                    + MathF.Sin((wx + wz) * 0.05f) * 2.5f + 10f;
+            int height = Math.Clamp((int)h, 2, Height - 32);
 
-            for (int y = 0; y < Size; y++)
+            for (int y = 0; y < Height; y++)
             {
                 if (y < height - 2) _blocks[x, y, z] = 2;      // Stone
                 else if (y < height) _blocks[x, y, z] = 6;     // Dirt
@@ -88,14 +89,14 @@ public class VoxelChunk : IDisposable
 
     public void SetLocalBlock(int x, int y, int z, byte id)
     {
-        if (x < 0 || y < 0 || z < 0 || x >= Size || y >= Size || z >= Size) return;
+        if (x < 0 || y < 0 || z < 0 || x >= Width || y >= Height || z >= Width) return;
         _blocks[x, y, z] = id;
         IsDirty = true;
     }
 
     public byte GetLocalBlock(int x, int y, int z)
     {
-        if (x < 0 || y < 0 || z < 0 || x >= Size || y >= Size || z >= Size) return 0;
+        if (x < 0 || y < 0 || z < 0 || x >= Width || y >= Height || z >= Width) return 0;
         return _blocks[x, y, z];
     }
 
@@ -111,12 +112,12 @@ public class VoxelChunk : IDisposable
         int[] triOrder = { 0, 1, 2, 0, 2, 3 };
         float tileW = 1f / AtlasTiles;
 
-        int worldOffsetX = ChunkX * Size;
-        int worldOffsetZ = ChunkZ * Size;
+        int worldOffsetX = ChunkX * Width;
+        int worldOffsetZ = ChunkZ * Width;
 
-        for (int x = 0; x < Size; x++)
-        for (int y = 0; y < Size; y++)
-        for (int z = 0; z < Size; z++)
+        for (int x = 0; x < Width; x++)
+        for (int y = 0; y < Height; y++)
+        for (int z = 0; z < Width; z++)
         {
             byte block = _blocks[x, y, z];
             if (block == 0) continue;

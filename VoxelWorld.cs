@@ -13,8 +13,8 @@ public class VoxelWorld : IDisposable
 
     public void UpdateChunksAround(Vector3 playerPos)
     {
-        int pcx = (int)MathF.Floor(playerPos.X / VoxelChunk.Size);
-        int pcz = (int)MathF.Floor(playerPos.Z / VoxelChunk.Size);
+        int pcx = (int)MathF.Floor(playerPos.X / VoxelChunk.Width);
+        int pcz = (int)MathF.Floor(playerPos.Z / VoxelChunk.Width);
         bool added = false;
 
         for (int cx = pcx - RenderDistance; cx <= pcx + RenderDistance; cx++)
@@ -47,12 +47,12 @@ public class VoxelWorld : IDisposable
 
     private (VoxelChunk? chunk, int lx, int lz) GetChunkAndLocal(int wx, int wy, int wz)
     {
-        if (wy < 0 || wy >= VoxelChunk.Size) return (null, 0, 0);
-        int cx = (int)MathF.Floor((float)wx / VoxelChunk.Size);
-        int cz = (int)MathF.Floor((float)wz / VoxelChunk.Size);
+        if (wy < 0 || wy >= VoxelChunk.Height) return (null, 0, 0);
+        int cx = (int)MathF.Floor((float)wx / VoxelChunk.Width);
+        int cz = (int)MathF.Floor((float)wz / VoxelChunk.Width);
         _chunks.TryGetValue((cx, cz), out var chunk);
-        int lx = ((wx % VoxelChunk.Size) + VoxelChunk.Size) % VoxelChunk.Size;
-        int lz = ((wz % VoxelChunk.Size) + VoxelChunk.Size) % VoxelChunk.Size;
+        int lx = ((wx % VoxelChunk.Width) + VoxelChunk.Width) % VoxelChunk.Width;
+        int lz = ((wz % VoxelChunk.Width) + VoxelChunk.Width) % VoxelChunk.Width;
         return (chunk, lx, lz);
     }
 
@@ -69,9 +69,9 @@ public class VoxelWorld : IDisposable
 
         chunk.SetLocalBlock(lx, wy, lz, id);
         if (lx == 0) MarkDirty(chunk.ChunkX - 1, chunk.ChunkZ);
-        if (lx == VoxelChunk.Size - 1) MarkDirty(chunk.ChunkX + 1, chunk.ChunkZ);
+        if (lx == VoxelChunk.Width - 1) MarkDirty(chunk.ChunkX + 1, chunk.ChunkZ);
         if (lz == 0) MarkDirty(chunk.ChunkX, chunk.ChunkZ - 1);
-        if (lz == VoxelChunk.Size - 1) MarkDirty(chunk.ChunkX, chunk.ChunkZ + 1);
+        if (lz == VoxelChunk.Width - 1) MarkDirty(chunk.ChunkX, chunk.ChunkZ + 1);
     }
 
     public void RebuildDirtyChunks()

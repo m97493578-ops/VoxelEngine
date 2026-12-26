@@ -8,27 +8,29 @@ class Program
 {
     static readonly VoxelWorld world = new();
 
-    static Vector3 playerPos = new(8f, 15f, 8f);
+    static Vector3 playerPos = new(8f, 20f, 8f);
+    static Vector3 lastSafePos = new(8f, 20f, 8f);
     static Vector3 playerVel = Vector3.Zero;
     static bool isGrounded = false;
+    static bool isCreative = false;
     static float yaw = 0f;
     static float pitch = 0f;
     static byte selectedBlock = 1;
 
-    // Day/Night Cycle State (0.0 -> 1.0 full day; 0.25 = Noon, 0.75 = Midnight)
     static float timeOfDay = 0.22f;
-    const float DayLengthSeconds = 120f; // 2-minute full day/night cycle (Hold T to fast-forward)
+    const float DayLengthSeconds = 120f;
 
     const float PlayerWidth = 0.6f;
     const float PlayerHeight = 1.8f;
     const float EyeHeight = 1.62f;
     const float MoveSpeed = 6.0f;
+    const float CreativeSpeed = 14.0f;
     const float JumpForce = 8.5f;
     const float Gravity = 24.0f;
 
     static void Main()
     {
-        InitWindow(1280, 720, "C# Voxel Game - Day/Night & .pck Assets");
+        InitWindow(1280, 720, "C# Voxel Game - Survival & Creative");
         SetTargetFPS(144);
         DisableCursor();
 
@@ -43,12 +45,13 @@ class Program
         {
             float dt = MathF.Min(GetFrameTime(), 0.05f);
             UpdateDayNightCycle(dt, ref material, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos);
-            HandleHotbarInput();
+            HandleInput();
             UpdatePlayer(dt, ref camera);
             world.UpdateChunksAround(playerPos);
 
             Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
-            bool hit = VoxelPhysics.Raycast(world.IsSolid, camera.Position, forward, 6f, out Vector3 hitBlock, out Vector3 hitNormal);
+            float reach = isCreative ? 10f : 6f;
+            bool hit = VoxelPhysics.Raycast(world.IsSolid, camera.Position, forward, reach, out Vector3 hitBlock, out Vector3 hitNormal);
 
             if (hit)
             {
@@ -57,7 +60,7 @@ class Program
                 else if (IsMouseButtonPressed(MouseButton.Right))
                 {
                     Vector3 placePos = hitBlock + hitNormal;
-                    if (!IntersectsPlayer((int)placePos.X, (int)placePos.Y, (int)placePos.Z))
+                    if (isCreative || !IntersectsPlayer((int)placePos.X, (int)placePos.Y, (int)placePos.Z))
                         world.SetBlock((int)placePos.X, (int)placePos.Y, (int)placePos.Z, selectedBlock);
                 }
             }
@@ -68,7 +71,6 @@ class Program
             ClearBackground(skyColor);
 
             BeginMode3D(camera);
-            // Draw orbiting Sun & Moon relative to player position
             DrawCube(playerPos + sunPos, 6f, 6f, 6f, new Color(255, 240, 150, 255));
             DrawCube(playerPos + moonPos, 4.5f, 4.5f, 4.5f, new Color(210, 225, 255, 255));
 
@@ -87,16 +89,15 @@ class Program
 
     static unsafe void UpdateDayNightCycle(float dt, ref Material material, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos)
     {
-        float speedMult = IsKeyDown(KeyboardKey.T) ? 20f : 1f; // Hold T to fast-forward time!
+        float speedMult = IsKeyDown(KeyboardKey.T) ? 20f : 1f;
         timeOfDay = (timeOfDay + (dt * speedMult) / DayLengthSeconds) % 1f;
 
         float angle = timeOfDay * MathF.PI * 2f;
-        float sunHeight = MathF.Sin(angle); // +1 at noon, -1 at midnight
+        float sunHeight = MathF.Sin(angle);
 
         sunPos = new Vector3(MathF.Cos(angle) * 65f, sunHeight * 65f, 15f);
         moonPos = -sunPos;
 
-        // Smoothly blend daylight -> sunset -> night
         float dayFactor = Math.Clamp((sunHeight + 0.25f) / 0.6f, 0f, 1f);
         float sunsetFactor = MathF.Max(0f, 1f - MathF.Abs(sunHeight) * 4f);
 
@@ -105,14 +106,20 @@ class Program
         byte skyB = (byte)Math.Clamp(32 + dayFactor * 203, 0, 255);
         skyColor = new Color(skyR, skyG, skyB, (byte)255);
 
-        // Tint world blocks dynamically without rebuilding chunk meshes
         byte light = (byte)(55 + dayFactor * 200);
         byte warmR = (byte)Math.Clamp(light + sunsetFactor * 35, 0, 255);
         material.Maps[(int)MaterialMapIndex.Albedo].Color = new Color(warmR, light, light, (byte)255);
     }
 
-    static void HandleHotbarInput()
+    static void HandleInput()
     {
+        if (IsKeyPressed(KeyboardKey.C))
+        {
+            isCreative = !isCreative;
+            playerVel = Vector3.Zero;
+            isGrounded = false;
+        }
+
         for (byte i = 1; i <= 6; i++)
             if (IsKeyPressed(KeyboardKey.Zero + i)) selectedBlock = i;
 
@@ -128,9 +135,10 @@ class Program
 
         int hour = (int)(timeOfDay * 24f);
         int minute = (int)((timeOfDay * 24f - hour) * 60f);
+        string modeLabel = isCreative ? "CREATIVE (Space: Up | Shift: Down)" : "SURVIVAL";
 
         DrawFPS(10, 10);
-        DrawText($"Time: {hour:D2}:{minute:D2} (Hold T: Fast-Forward) | Chunks: {world.LoadedChunkCount}", 10, 35, 20, Color.White);
+        DrawText($"Mode: {modeLabel} [C] | Time: {hour:D2}:{minute:D2} [T] | Y: {(int)playerPos.Y}/{VoxelChunk.Height}", 10, 35, 20, Color.White);
 
         int slotSize = 54;
         int startX = 640 - (6 * slotSize) / 2;
@@ -169,30 +177,51 @@ class Program
         if (IsKeyDown(KeyboardKey.A)) wishDir -= rightFlat;
         if (wishDir.LengthSquared() > 0) wishDir = Vector3.Normalize(wishDir);
 
-        playerVel.X = wishDir.X * MoveSpeed;
-        playerVel.Z = wishDir.Z * MoveSpeed;
-
-        if (isGrounded && IsKeyDown(KeyboardKey.Space))
+        if (isCreative)
         {
-            playerVel.Y = JumpForce;
+            float vertical = 0f;
+            if (IsKeyDown(KeyboardKey.Space)) vertical += 1f;
+            if (IsKeyDown(KeyboardKey.LeftShift)) vertical -= 1f;
+
+            playerPos += (wishDir + new Vector3(0, vertical, 0)) * CreativeSpeed * dt;
+        }
+        else
+        {
+            playerVel.X = wishDir.X * MoveSpeed;
+            playerVel.Z = wishDir.Z * MoveSpeed;
+
+            if (isGrounded && IsKeyDown(KeyboardKey.Space))
+            {
+                playerVel.Y = JumpForce;
+                isGrounded = false;
+            }
+            playerVel.Y -= Gravity * dt;
+
+            VoxelPhysics.MoveBox(world.IsSolid, ref playerPos, PlayerWidth, PlayerHeight, new Vector3(playerVel.X * dt, 0, 0));
+            VoxelPhysics.MoveBox(world.IsSolid, ref playerPos, PlayerWidth, PlayerHeight, new Vector3(0, 0, playerVel.Z * dt));
+
             isGrounded = false;
-        }
-        playerVel.Y -= Gravity * dt;
+            if (VoxelPhysics.MoveBox(world.IsSolid, ref playerPos, PlayerWidth, PlayerHeight, new Vector3(0, playerVel.Y * dt, 0)))
+            {
+                if (playerVel.Y < 0)
+                {
+                    isGrounded = true;
+                    // Record safe solid ground position away from edges
+                    int bx = (int)MathF.Floor(playerPos.X);
+                    int by = (int)MathF.Floor(playerPos.Y - 0.1f);
+                    int bz = (int)MathF.Floor(playerPos.Z);
+                    if (world.IsSolid(bx, by, bz))
+                        lastSafePos = new Vector3(bx + 0.5f, by + 1.05f, bz + 0.5f);
+                }
+                playerVel.Y = 0;
+            }
 
-        VoxelPhysics.MoveBox(world.IsSolid, ref playerPos, PlayerWidth, PlayerHeight, new Vector3(playerVel.X * dt, 0, 0));
-        VoxelPhysics.MoveBox(world.IsSolid, ref playerPos, PlayerWidth, PlayerHeight, new Vector3(0, 0, playerVel.Z * dt));
-
-        isGrounded = false;
-        if (VoxelPhysics.MoveBox(world.IsSolid, ref playerPos, PlayerWidth, PlayerHeight, new Vector3(0, playerVel.Y * dt, 0)))
-        {
-            if (playerVel.Y < 0) isGrounded = true;
-            playerVel.Y = 0;
-        }
-
-        if (playerPos.Y < -15f)
-        {
-            playerPos = new Vector3(playerPos.X, 16f, playerPos.Z);
-            playerVel = Vector3.Zero;
+            // Respawn back onto last solid ground instead of above the void hole
+            if (playerPos.Y < -15f)
+            {
+                playerPos = lastSafePos;
+                playerVel = Vector3.Zero;
+            }
         }
 
         Vector3 lookDir = new(MathF.Cos(pitch) * MathF.Cos(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Sin(yaw));
