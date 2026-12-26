@@ -24,14 +24,12 @@ class Program
 
     static void Main()
     {
-        InitWindow(1280, 720, "C# Voxel Game - Multi-Chunk & Cows");
+        InitWindow(1280, 720, "C# Voxel Game - Multi-Chunk Survival");
         SetTargetFPS(144);
         DisableCursor();
 
         Camera3D camera = new() { Up = Vector3.UnitY, FovY = 70f, Projection = CameraProjection.Perspective };
-
         world.UpdateChunksAround(playerPos);
-        world.SpawnCows(12);
 
         Material material = LoadMaterialDefault();
         Texture2D atlas = VoxelChunk.LoadOrGenerateAtlas();
@@ -43,10 +41,9 @@ class Program
             HandleHotbarInput();
             UpdatePlayer(dt, ref camera);
             world.UpdateChunksAround(playerPos);
-            world.UpdateCows(dt, playerPos, Gravity);
 
             Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
-            bool hit = world.Raycast(camera.Position, forward, 6f, out Vector3 hitBlock, out Vector3 hitNormal);
+            bool hit = VoxelPhysics.Raycast(world.IsSolid, camera.Position, forward, 6f, out Vector3 hitBlock, out Vector3 hitNormal);
 
             if (hit)
             {
@@ -67,7 +64,6 @@ class Program
 
             BeginMode3D(camera);
             world.DrawChunks(material);
-            world.DrawCows();
             if (hit) DrawCubeWires(hitBlock + new Vector3(0.5f), 1.01f, 1.01f, 1.01f, Color.Black);
             EndMode3D();
 
@@ -96,7 +92,7 @@ class Program
         DrawLine(640, 360 - 8, 640, 360 + 8, Color.White);
 
         DrawFPS(10, 10);
-        DrawText($"Chunks: {world.LoadedChunkCount} | Cows: {world.CowCount} | XYZ: {(int)playerPos.X}, {(int)playerPos.Y}, {(int)playerPos.Z}", 10, 35, 20, Color.DarkGray);
+        DrawText($"Chunks: {world.LoadedChunkCount} | XYZ: {(int)playerPos.X}, {(int)playerPos.Y}, {(int)playerPos.Z}", 10, 35, 20, Color.DarkGray);
 
         int slotSize = 54;
         int startX = 640 - (6 * slotSize) / 2;
@@ -145,11 +141,11 @@ class Program
         }
         playerVel.Y -= Gravity * dt;
 
-        world.MoveBox(ref playerPos, PlayerWidth, PlayerHeight, new Vector3(playerVel.X * dt, 0, 0));
-        world.MoveBox(ref playerPos, PlayerWidth, PlayerHeight, new Vector3(0, 0, playerVel.Z * dt));
+        VoxelPhysics.MoveBox(world.IsSolid, ref playerPos, PlayerWidth, PlayerHeight, new Vector3(playerVel.X * dt, 0, 0));
+        VoxelPhysics.MoveBox(world.IsSolid, ref playerPos, PlayerWidth, PlayerHeight, new Vector3(0, 0, playerVel.Z * dt));
 
         isGrounded = false;
-        if (world.MoveBox(ref playerPos, PlayerWidth, PlayerHeight, new Vector3(0, playerVel.Y * dt, 0)))
+        if (VoxelPhysics.MoveBox(world.IsSolid, ref playerPos, PlayerWidth, PlayerHeight, new Vector3(0, playerVel.Y * dt, 0)))
         {
             if (playerVel.Y < 0) isGrounded = true;
             playerVel.Y = 0;
