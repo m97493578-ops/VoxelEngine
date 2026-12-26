@@ -7,7 +7,7 @@ namespace VoxelEngine;
 public static class AssetPacker
 {
     private const string PackFile = "assets.pck";
-    public const int AtlasTiles = 16;
+    public const int AtlasTiles = 17;
 
     public static Texture2D LoadAtlasFromPack()
     {
@@ -50,34 +50,35 @@ public static class AssetPacker
             int jitter = rng.Next(-14, 15);
             Color c = tile switch
             {
-                0 => Shade(new Color(75, 175, 65, 255), jitter),   // 0: Grass Top
-                1 => py < 4 + rng.Next(0, 3)                       // 1: Grass Side
+                0 => Shade(new Color(75, 175, 65, 255), jitter),
+                1 => py < 4 + rng.Next(0, 3)
                      ? Shade(new Color(75, 175, 65, 255), jitter)
                      : Shade(new Color(134, 96, 67, 255), jitter),
-                2 => Shade(new Color(134, 96, 67, 255), jitter),   // 2: Dirt
-                3 => Shade(new Color(128, 128, 132, 255), jitter), // 3: Stone
-                4 => (py % 4 == 0)                                 // 4: Wood Planks
+                2 => Shade(new Color(134, 96, 67, 255), jitter),
+                3 => Shade(new Color(128, 128, 132, 255), jitter),
+                4 => (py % 4 == 0)
                      ? Shade(new Color(110, 75, 40, 255), -5)
                      : Shade(new Color(165, 118, 68, 255), jitter / 2),
-                5 => Shade(new Color(225, 210, 145, 255), jitter), // 5: Sand
-                6 => (px == 0 || px == 15 || py == 0 || py == 15)  // 6: Copper Block
+                5 => Shade(new Color(225, 210, 145, 255), jitter),
+                6 => (px == 0 || px == 15 || py == 0 || py == 15)
                      ? new Color(145, 75, 45, 255)
                      : Shade(new Color(200, 110, 70, 255), jitter / 2),
-                7 => (px % 3 == 0)                                 // 7: Oak Log Bark
+                7 => (px % 3 == 0)
                      ? Shade(new Color(72, 50, 30, 255), jitter / 2)
                      : Shade(new Color(102, 72, 42, 255), jitter),
-                8 => ((px + py) % 3 == 0)                          // 8: Oak Leaves
+                8 => ((px + py) % 3 == 0)
                      ? new Color(40, 115, 35, 255)
                      : Shade(new Color(58, 148, 48, 255), jitter),
-                9 => (px % 4 == 0 || py % 4 == 0)                  // 9: Crafting Table Top
+                9 => (px % 4 == 0 || py % 4 == 0)
                      ? new Color(85, 55, 30, 255)
                      : Shade(new Color(175, 125, 72, 255), jitter / 2),
-                10 => DrawStickPixel(px, py),                      // 10: Stick
-                11 => DrawToolPixel(px, py, new Color(165, 118, 68, 255), 0), // 11: Wood Pickaxe
-                12 => DrawToolPixel(px, py, new Color(165, 118, 68, 255), 1), // 12: Wood Axe
-                13 => DrawToolPixel(px, py, new Color(165, 118, 68, 255), 2), // 13: Wood Sword
-                14 => DrawToolPixel(px, py, new Color(135, 135, 142, 255), 0),// 14: Stone Pickaxe
-                15 => DrawToolPixel(px, py, new Color(135, 135, 142, 255), 1),// 15: Stone Axe
+                10 => DrawStickPixel(px, py),
+                11 => DrawToolPixel(px, py, new Color(165, 118, 68, 255), 0),
+                12 => DrawToolPixel(px, py, new Color(165, 118, 68, 255), 1),
+                13 => DrawToolPixel(px, py, new Color(165, 118, 68, 255), 2),
+                14 => DrawToolPixel(px, py, new Color(135, 135, 142, 255), 0),
+                15 => DrawToolPixel(px, py, new Color(135, 135, 142, 255), 1),
+                16 => DrawTorchPixel(px, py),
                 _ => Color.Blank
             };
             ImageDrawPixel(ref img, tile * 16 + px, py, c);
@@ -94,6 +95,17 @@ public static class AssetPacker
         File.Delete(tempPng);
     }
 
+    private static Color DrawTorchPixel(int x, int y)
+    {
+        if (x >= 7 && x <= 8)
+        {
+            if (y >= 2 && y <= 3) return new Color(255, 245, 140, 255);
+            if (y >= 4 && y <= 5) return new Color(255, 140, 30, 255);
+            if (y >= 6 && y <= 14) return new Color(135, 92, 48, 255);
+        }
+        return Color.Blank;
+    }
+
     private static Color DrawStickPixel(int x, int y)
     {
         if (Math.Abs((15 - x) - y) <= 1 && x >= 3 && x <= 12)
@@ -101,13 +113,12 @@ public static class AssetPacker
         return Color.Blank;
     }
 
-    // type: 0 = Pickaxe, 1 = Axe, 2 = Sword
     private static Color DrawToolPixel(int x, int y, Color headCol, int type)
     {
         bool handle = Math.Abs((15 - x) - y) <= 1 && x >= 2 && x <= 10 && y >= 5;
-        if (type == 0 && (y == 2 || y == 3) && x >= 4 && x <= 13) return headCol; // Pickaxe head
-        if (type == 1 && x >= 9 && x <= 13 && y >= 2 && y <= 7) return headCol;   // Axe blade
-        if (type == 2 && Math.Abs((15 - x) - y) <= 1 && x >= 6 && x <= 13) return headCol; // Sword blade
+        if (type == 0 && (y == 2 || y == 3) && x >= 4 && x <= 13) return headCol;
+        if (type == 1 && x >= 9 && x <= 13 && y >= 2 && y <= 7) return headCol;
+        if (type == 2 && Math.Abs((15 - x) - y) <= 1 && x >= 6 && x <= 13) return headCol;
         return handle ? new Color(115, 78, 40, 255) : Color.Blank;
     }
 
