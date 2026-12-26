@@ -17,7 +17,7 @@ class Program
 
     static void Main()
     {
-        InitWindow(1280, 720, "C# Voxel Game - Cave Torches & Voxel Lighting");
+        InitWindow(1280, 720, "C# Voxel Game - Minecraft Crafting & Cave Torches");
         SetTargetFPS(144);
         DisableCursor();
 
@@ -55,9 +55,8 @@ class Program
 
             if (IsKeyPressed(KeyboardKey.E) && !player.IsCreative)
             {
-                survival.CraftingOpen = !survival.CraftingOpen;
-                if (survival.CraftingOpen) EnableCursor();
-                else DisableCursor();
+                if (survival.CraftingOpen) survival.CloseCrafting();
+                else survival.OpenCrafting(table: false);
             }
 
             if (!survival.CraftingOpen)
@@ -93,12 +92,12 @@ class Program
             }
             EndMode3D();
 
-            bool nearTable = world.IsNearBlock(player.Pos, (byte)ItemId.CraftingTable);
-            DrawHUD(atlas, nearTable);
-            survival.DrawCraftingOverlay(nearTable);
+            DrawHUD(atlas);
+            survival.DrawCraftingGUI(atlas);
             EndDrawing();
         }
 
+        survival.CloseCrafting();
         WorldStorage.Save(world, player, survival, timeOfDay);
         UnloadTexture(atlas);
         world.Dispose();
@@ -126,6 +125,12 @@ class Program
 
         if (hit && IsMouseButtonPressed(MouseButton.Right))
         {
+            if (targetId == (byte)ItemId.CraftingTable)
+            {
+                survival.OpenCrafting(table: true);
+                return;
+            }
+
             ItemId held = survival.HeldItem.Id;
             Vector3 p = hitBlock + hitNormal;
             bool canPlace = held == ItemId.Torch || !player.IntersectsBlock((int)p.X, (int)p.Y, (int)p.Z);
@@ -156,20 +161,22 @@ class Program
         );
     }
 
-    static void DrawHUD(Texture2D atlas, bool nearTable)
+    static void DrawHUD(Texture2D atlas)
     {
         DrawLine(640 - 8, 360, 640 + 8, 360, Color.White);
         DrawLine(640, 360 - 8, 640, 360 + 8, Color.White);
 
         int hour = (int)(timeOfDay * 24f);
         int minute = (int)((timeOfDay * 24f - hour) * 60f);
-        string modeText = player.IsCreative ? "CREATIVE" : (nearTable ? "SURVIVAL [E: Craft Table]" : "SURVIVAL [E: Craft]");
+        string modeText = player.IsCreative ? "CREATIVE" : "SURVIVAL [E: Craft | RMB Table: 3x3]";
 
         DrawFPS(10, 10);
         DrawText($"Mode: {modeText} [C] | Time: {hour:D2}:{minute:D2} [T] | Save [F5]", 10, 35, 20, Color.White);
 
         if (saveToastTimer > 0f)
             DrawText("World Saved (world.dat)", 10, 62, 18, Color.Lime);
+
+        if (survival.CraftingOpen) return;
 
         int slotSize = 54;
         int startX = 640 - (9 * slotSize) / 2;
