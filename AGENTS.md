@@ -14,7 +14,7 @@ A lightweight, dependency-minimal 3D Survival & Creative voxel sandbox written i
 
 ## Architecture & File Map
 - `VoxelEngine.csproj`: Native desktop project targeting `net11.0` with `Raylib-cs 8.1.0`, `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>`, and copy-to-output rules for `assets.pck`.
-- `VoxelEngine.Wasm.csproj`: WebAssembly (`browser-wasm`) project defining `BROWSER`, embedding `assets.pck` as a manifest resource, and bundling `wwwroot/` (`index.html`, `main.js`).
+- `VoxelEngine.Wasm.csproj`: WebAssembly (`browser-wasm`) project defining `BROWSER`, embedding `assets.pck` as a manifest resource, and configuring `<WasmMainJSPath>website\main.js</WasmMainJSPath>`.
 - `Program.cs`: Entry point, 144 FPS game loop (blocking loop on desktop; `[JSExport]` `InitGame` / `UpdateFrame` / `SaveGame` driven by `requestAnimationFrame` in WASM), dynamic day/night cycle (`0.50` = `12:00` noon, `0.00` = `00:00` midnight + orbiting Sun/Moon), block interaction routing, and 2D HUD rendering.
 - `PlayerController.cs`: Manages player position, `LastSafePos` solid-ground void respawn, Survival AABB movement/jumping, Creative free-flight (`C` toggle), camera look, and hotbar/scroll input.
 - `SurvivalSystem_a.cs`: Partial class containing `ItemId` & `ItemStack` definitions, the 9-slot Survival hotbar (starts empty), block break durations, tool speed multipliers, and block drops.
@@ -26,8 +26,8 @@ A lightweight, dependency-minimal 3D Survival & Creative voxel sandbox written i
 - `VoxelChunk_a.cs`: Partial class holding the `16×64×16` (`Width = 16`, `Height = 64`) block, sky-light, and torch-light arrays, deterministic rolling hills, 3D underground caves, Copper Ore veins, oak tree generation, and raw serialization.
 - `VoxelChunk_b.cs`: Partial class handling cross-chunk neighbor face-culled mesh generation (combining sky + torch/furnace brightness), lit/unlit furnace face textures, 3D torch post geometry, and GPU rendering using safe C# `Span<T>` buffers.
 - `AssetPacker.cs`: Packs and loads `textures/atlas.png` (23 tiles wide, 16×16 pixels per tile) from `assets.pck` (or embedded assembly stream / in-memory fallback in `BROWSER` builds).
-- `wwwroot/index.html` & `wwwroot/main.js`: Browser canvas host, pointer-lock handler, `localStorage` persistence bridge, and `requestAnimationFrame` driver for WASM builds.
-- `.github/workflows/deploy-pages.yml`: GitHub Actions workflow that builds `VoxelEngine.Wasm.csproj` and deploys `dist-wasm/wwwroot` to GitHub Pages.
+- `website/index.html` & `website/main.js`: Browser canvas host, pointer-lock handler, `localStorage` persistence bridge, and `requestAnimationFrame` driver for WASM builds.
+- `.github/workflows/deploy-pages.yml`: GitHub Actions workflow that builds `VoxelEngine.Wasm.csproj`, copies `website/` assets into `dist-wasm/wwwroot/`, and deploys to GitHub Pages.
 - `assets.pck`: External compressed asset archive containing `textures/atlas.png` (23 tiles wide, 16×16 pixels per tile).
 - `world.dat`: Local binary save file (gitignored).
 
