@@ -2,24 +2,85 @@ name: Build and Release VoxelEngine
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to build and release if missing (e.g., v0.0.7)'
-        required: true
+        description: 'Existing tag to rebuild (leave empty to release the VERSION file from main)'
+        required: false
         type: string
 
 permissions:
   contents: write
 
-env:
-  RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
+  prepare:
+    name: Read version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      ref: ${{ steps.version.outputs.ref }}
+      skip: ${{ steps.version.outputs.skip }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Work out the release tag
+        id: version
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          FILE_VERSION=""
+          if [ -f VERSION ]; then FILE_VERSION="v$(tr -d ' \r\n' < VERSION | sed 's/^v//')"; fi
+
+          SKIP=false
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+            REF="refs/tags/$TAG"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+            REF="$GITHUB_SHA"
+            if [ "$TAG" != "$FILE_VERSION" ]; then
+              echo "::error::Tag $TAG does not match the VERSION file ($FILE_VERSION)"
+              exit 1
+            fi
+          else
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::Releases without a tag only run from main"
+              exit 1
+            fi
+            if [ -z "$FILE_VERSION" ] || [ "$FILE_VERSION" = "v" ]; then
+              echo "::error::VERSION file is missing or empty"
+              exit 1
+            fi
+            TAG="$FILE_VERSION"
+            REF="$GITHUB_SHA"
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              echo "::notice::$TAG is already released. Bump VERSION to publish a new one."
+              SKIP=true
+            fi
+          fi
+
+          {
+            echo "tag=$TAG"
+            echo "ref=$REF"
+            echo "skip=$SKIP"
+          } >> "$GITHUB_OUTPUT"
+
   build:
     name: Build (${{ matrix.rid }})
+    needs: prepare
+    if: needs.prepare.outputs.skip != 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -33,10 +94,10 @@ jobs:
             ext: ""
 
     steps:
-      - name: Checkout tag
+      - name: Checkout release commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ needs.prepare.outputs.ref }}
 
       - name: Setup .NET 11
         uses: actions/setup-dotnet@v4
@@ -63,23 +124,26 @@ jobs:
           Get-ChildItem -Path . -Filter "*LICENSE*" | Copy-Item -Destination ./publish/${{ matrix.rid }}/ -Force
           Get-ChildItem -Path . -Filter "*NOTICE*" | Copy-Item -Destination ./publish/${{ matrix.rid }}/ -Force
           New-Item -ItemType Directory -Force -Path ./artifacts | Out-Null
-          Compress-Archive -Path ./publish/${{ matrix.rid }}/* -DestinationPath ./artifacts/VoxelEngine-${{ env.RELEASE_TAG }}-${{ matrix.rid }}.zip
+          Compress-Archive -Path ./publish/${{ matrix.rid }}/* -DestinationPath ./artifacts/VoxelEngine-${{ needs.prepare.outputs.tag }}-${{ matrix.rid }}.zip
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: VoxelEngine-${{ matrix.rid }}
-          path: ./artifacts/VoxelEngine-${{ env.RELEASE_TAG }}-${{ matrix.rid }}.zip
+          path: ./artifacts/VoxelEngine-${{ needs.prepare.outputs.tag }}-${{ matrix.rid }}.zip
 
   release:
     name: Create or Update GitHub Release
-    needs: build
+    needs: [prepare, build]
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout release commit
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.ref }}
+
+      - name: Check release notes
+        run: test -s RELEASE.md || { echo "::error::RELEASE.md is missing or empty"; exit 1; }
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -87,54 +151,13 @@ jobs:
           path: ./artifacts
           merge-multiple: true
 
-      - name: Generate changelog from commits
-        id: changelog
-        shell: bash
-        run: |
-          CURRENT_TAG="${{ env.RELEASE_TAG }}"
-          PREV_TAG=$(git tag --sort=-v:refname | awk -v cur="$CURRENT_TAG" 'found {print; exit} $0 == cur {found=1}')
-
-          if [ -n "$PREV_TAG" ]; then
-            RANGE="${PREV_TAG}..${CURRENT_TAG}"
-            COMPARE_LINE="**Full Changelog**: https://github.com{{ github.repository }}/compare/${PREV_TAG}...${CURRENT_TAG}"
-          else
-            RANGE="${CURRENT_TAG}"
-            COMPARE_LINE=""
-          fi
-
-          FEATURES=$(git log "$RANGE" --pretty=format:"- %s (%h)" --grep="^feat" || true)
-          FIXES=$(git log "$RANGE" --pretty=format:"- %s (%h)" --grep="^fix" || true)
-          OTHER=$(git log "$RANGE" --pretty=format:"- %s (%h)" --invert-grep --grep="^feat" --grep="^fix" --grep="^docs" --grep="^ci" || true)
-
-          {
-            echo "notes<<EOF"
-            if [ -n "$FEATURES" ]; then
-              echo "### ✨ Features"
-              echo "$FEATURES"
-              echo ""
-            fi
-            if [ -n "$FIXES" ]; then
-              echo "### 🐛 Bug Fixes"
-              echo "$FIXES"
-              echo ""
-            fi
-            if [ -n "$OTHER" ]; then
-              echo "### 🔧 Changes"
-              echo "$OTHER"
-              echo ""
-            fi
-            if [ -n "$COMPARE_LINE" ]; then
-              echo "$COMPARE_LINE"
-            fi
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
       - name: Create or Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          name: ${{ env.RELEASE_TAG }}
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ needs.prepare.outputs.tag }}
           draft: false
-          body: ${{ steps.changelog.outputs.notes }}
+          body_path: RELEASE.md
           fail_on_unmatched_files: true
           files: ./artifacts/*.zip
