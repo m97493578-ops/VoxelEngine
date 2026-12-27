@@ -1,0 +1,85 @@
+name: Backfill Licenses into Old Releases
+
+on:
+  workflow_dispatch:
+    inputs:
+      exclude_tag:
+        description: 'Tag to skip (already has licenses)'
+        required: true
+        default: 'v0.0.7'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  patch-releases:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (for license files)
+        uses: actions/checkout@v4
+
+      - name: Download, inject licenses, re-zip, and re-upload old release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXCLUDE_TAG: ${{ github.event.inputs.exclude_tag }}
+        run: |
+          set -euo pipefail
+
+          # Collect all license/notice files from repo root
+          shopt -s nullglob
+          LICENSE_FILES=(*LICENSE* *NOTICE*)
+          shopt -u nullglob
+
+          if [ ${#LICENSE_FILES[@]} -eq 0 ]; then
+            echo "No license or notice files found in repository root!"
+            exit 1
+          fi
+
+          echo "Found license files: ${LICENSE_FILES[*]}"
+
+          # Fetch all release tags except the excluded tag
+          TAGS=$(gh release list --limit 100 --json tagName --jq '.[].tagName')
+
+          for TAG in $TAGS; do
+            if [ "$TAG" == "$EXCLUDE_TAG" ]; then
+              echo "Skipping $TAG (excluded)"
+              continue
+            fi
+
+            echo "=== Processing release $TAG ==="
+            WORK_DIR="./work_$TAG"
+            mkdir -p "$WORK_DIR/downloads"
+
+            # Download all .zip assets attached to this release
+            if ! gh release download "$TAG" --pattern "*.zip" --dir "$WORK_DIR/downloads"; then
+              echo "No .zip assets found for $TAG, skipping."
+              rm -rf "$WORK_DIR"
+              continue
+            fi
+
+            for ZIP_PATH in "$WORK_DIR/downloads"/*.zip; do
+              [ -e "$ZIP_PATH" ] || continue
+              ZIP_NAME=$(basename "$ZIP_PATH")
+              EXTRACT_DIR="$WORK_DIR/extracted_${ZIP_NAME%.zip}"
+              mkdir -p "$EXTRACT_DIR"
+
+              echo "Unpacking $ZIP_NAME..."
+              unzip -q "$ZIP_PATH" -d "$EXTRACT_DIR"
+
+              # Copy license files into the unpacked directory
+              cp -f "${LICENSE_FILES[@]}" "$EXTRACT_DIR/"
+
+              # Re-zip the contents cleanly
+              rm -f "$ZIP_PATH"
+              (cd "$EXTRACT_DIR" && zip -qr "../$ZIP_NAME" .)
+
+              # Overwrite the asset on the GitHub Release
+              echo "Uploading updated $ZIP_NAME to $TAG..."
+              gh release upload "$TAG" "$WORK_DIR/$ZIP_NAME" --clobber
+            done
+
+            rm -rf "$WORK_DIR"
+          done
+
+          echo "Done! All older releases updated with license files."
