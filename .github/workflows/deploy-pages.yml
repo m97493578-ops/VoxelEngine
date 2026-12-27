@@ -32,8 +32,10 @@ jobs:
       - name: Publish WASM bundle
         run: dotnet publish VoxelEngine.Wasm.csproj -c Release -o dist-wasm
 
-      - name: Add .nojekyll for _framework folder
-        run: touch dist-wasm/wwwroot/.nojekyll
+      - name: Copy website assets into published bundle
+        run: |
+          cp -r website/* dist-wasm/wwwroot/
+          touch dist-wasm/wwwroot/.nojekyll
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
