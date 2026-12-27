@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Reflection;
 using Raylib_cs;
 using static Raylib_cs.Raylib;
 
@@ -11,6 +12,33 @@ public static class AssetPacker
 
     public static Texture2D LoadAtlasFromPack()
     {
+#if BROWSER
+        using Stream? stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(PackFile);
+        if (stream != null)
+        {
+            using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+            var entry = zip.GetEntry("textures/atlas.png");
+            if (entry != null)
+            {
+                using var ms = new MemoryStream();
+                using (var entryStream = entry.Open())
+                    entryStream.CopyTo(ms);
+
+                Image img = LoadImageFromMemory(".png", ms.ToArray());
+                Texture2D tex = LoadTextureFromImage(img);
+                UnloadImage(img);
+                SetTextureFilter(tex, TextureFilter.Point);
+                return tex;
+            }
+        }
+
+        // Fallback: generate atlas directly in memory if assets.pck wasn't embedded
+        Image generated = GenerateAtlasImage();
+        Texture2D fallbackTex = LoadTextureFromImage(generated);
+        UnloadImage(generated);
+        SetTextureFilter(fallbackTex, TextureFilter.Point);
+        return fallbackTex;
+#else
         if (!File.Exists(PackFile))
             BuildDefaultPack();
 
@@ -36,9 +64,10 @@ public static class AssetPacker
 
         SetTextureFilter(tex, TextureFilter.Point);
         return tex;
+#endif
     }
 
-    private static void BuildDefaultPack()
+    private static Image GenerateAtlasImage()
     {
         Image img = GenImageColor(AtlasTiles * 16, 16, Color.Blank);
         var rng = new Random(42);
@@ -90,6 +119,12 @@ public static class AssetPacker
             ImageDrawPixel(ref img, tile * 16 + px, py, c);
         }
 
+        return img;
+    }
+
+    private static void BuildDefaultPack()
+    {
+        Image img = GenerateAtlasImage();
         const string tempPng = "_temp_atlas.png";
         ExportImage(img, tempPng);
         UnloadImage(img);

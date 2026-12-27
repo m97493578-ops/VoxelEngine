@@ -1,15 +1,22 @@
 ﻿using System.Numerics;
+#if BROWSER
+using System.Runtime.InteropServices.JavaScript;
+#endif
 using Raylib_cs;
 using static Raylib_cs.Raylib;
 
 namespace VoxelEngine;
 
-class Program
+partial class Program
 {
     static readonly VoxelWorld world = new();
     static readonly SurvivalSystem survival = new();
     static readonly FurnaceSystem furnaces = new();
     static readonly PlayerController player = new();
+
+    static Camera3D camera = new() { Up = Vector3.UnitY, FovY = 70f, Projection = CameraProjection.Perspective };
+    static Material material;
+    static Texture2D atlas;
 
     static float timeOfDay = 0.50f;
     static float saveToastTimer = 0f;
@@ -18,98 +25,126 @@ class Program
 
     static void Main()
     {
+#if !BROWSER
+        InitGame();
+        while (!WindowShouldClose())
+            UpdateFrame();
+
+        survival.CloseCrafting();
+        furnaces.Close(survival);
+        SaveGame();
+        UnloadTexture(atlas);
+        world.Dispose();
+        CloseWindow();
+#endif
+    }
+
+#if BROWSER
+    [JSExport]
+#endif
+    public static void InitGame()
+    {
         InitWindow(1280, 720, "C# Voxel Game - Copper Smelting & Furnaces");
         SetTargetFPS(144);
+#if !BROWSER
         DisableCursor();
-
-        Camera3D camera = new() { Up = Vector3.UnitY, FovY = 70f, Projection = CameraProjection.Perspective };
+#endif
 
         if (WorldStorage.TryLoad(world, player, survival, furnaces, ref timeOfDay))
             saveToastTimer = 2.5f;
 
         world.UpdateChunksAround(player.Pos);
 
-        Material material = LoadMaterialDefault();
-        Texture2D atlas = AssetPacker.LoadAtlasFromPack();
+        material = LoadMaterialDefault();
+        atlas = AssetPacker.LoadAtlasFromPack();
         SetMaterialTexture(ref material, MaterialMapIndex.Albedo, atlas);
+    }
 
-        while (!WindowShouldClose())
+#if BROWSER
+    [JSExport]
+#endif
+    public static bool IsGuiOpen() => survival.CraftingOpen || furnaces.IsOpen;
+
+#if BROWSER
+    [JSExport]
+#endif
+    public static void SaveGame()
+    {
+        WorldStorage.Save(world, player, survival, furnaces, timeOfDay);
+    }
+
+#if BROWSER
+    [JSExport]
+#endif
+    public static void UpdateFrame()
+    {
+        float dt = MathF.Min(GetFrameTime(), 0.05f);
+        if (saveToastTimer > 0f) saveToastTimer -= dt;
+
+        if (IsKeyPressed(KeyboardKey.F5))
         {
-            float dt = MathF.Min(GetFrameTime(), 0.05f);
-            if (saveToastTimer > 0f) saveToastTimer -= dt;
-
-            if (IsKeyPressed(KeyboardKey.F5))
-            {
-                WorldStorage.Save(world, player, survival, furnaces, timeOfDay);
-                saveToastTimer = 2.0f;
-            }
-
-            UpdateDayNightCycle(dt, out float dayFactor, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos);
-            furnaces.Update(dt, world);
-
-            if (MathF.Abs(dayFactor - lastDayFactor) > 0.03f)
-            {
-                lastDayFactor = dayFactor;
-                world.RecomputeLightingIfDirty(furnaces.IsFurnaceBurning);
-                foreach (var c in world.GetModifiedChunks()) c.IsDirty = true;
-                world.UpdateChunksAround(player.Pos);
-            }
-
-            bool anyGuiOpen = survival.CraftingOpen || furnaces.IsOpen;
-
-            if (IsKeyPressed(KeyboardKey.E) && !player.IsCreative)
-            {
-                if (furnaces.IsOpen) furnaces.Close(survival);
-                else if (survival.CraftingOpen) survival.CloseCrafting();
-                else survival.OpenCrafting(table: false);
-                anyGuiOpen = survival.CraftingOpen || furnaces.IsOpen;
-            }
-
-            if (!anyGuiOpen)
-                player.Update(dt, world, survival, ref camera);
-
-            world.UpdateChunksAround(player.Pos);
-
-            Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
-            float reach = player.IsCreative ? 10f : 6f;
-            bool hit = VoxelPhysics.Raycast(world.IsTargetable, camera.Position, forward, reach, out Vector3 hitBlock, out Vector3 hitNormal);
-
-            if (!anyGuiOpen)
-                HandleBlockInteraction(dt, hit, hitBlock, hitNormal);
-
-            world.RebuildDirtyChunks(dayFactor, furnaces.IsFurnaceBurning);
-
-            BeginDrawing();
-            ClearBackground(skyColor);
-
-            BeginMode3D(camera);
-            DrawCube(player.Pos + sunPos, 6f, 6f, 6f, new Color(255, 240, 150, 255));
-            DrawCube(player.Pos + moonPos, 4.5f, 4.5f, 4.5f, new Color(210, 225, 255, 255));
-            world.DrawChunks(material);
-
-            if (hit)
-            {
-                DrawCubeWires(hitBlock + new Vector3(0.5f), 1.01f, 1.01f, 1.01f, Color.Black);
-                if (survival.BreakProgress > 0f)
-                {
-                    float s = 1.02f * survival.BreakProgress;
-                    DrawCube(hitBlock + new Vector3(0.5f), s, s, s, new Color(0, 0, 0, 110));
-                }
-            }
-            EndMode3D();
-
-            DrawHUD(atlas);
-            survival.DrawCraftingGUI(atlas);
-            furnaces.DrawGUI(atlas, survival);
-            EndDrawing();
+            SaveGame();
+            saveToastTimer = 2.0f;
         }
 
-        survival.CloseCrafting();
-        furnaces.Close(survival);
-        WorldStorage.Save(world, player, survival, furnaces, timeOfDay);
-        UnloadTexture(atlas);
-        world.Dispose();
-        CloseWindow();
+        UpdateDayNightCycle(dt, out float dayFactor, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos);
+        furnaces.Update(dt, world);
+
+        if (MathF.Abs(dayFactor - lastDayFactor) > 0.03f)
+        {
+            lastDayFactor = dayFactor;
+            world.RecomputeLightingIfDirty(furnaces.IsFurnaceBurning);
+            foreach (var c in world.GetModifiedChunks()) c.IsDirty = true;
+            world.UpdateChunksAround(player.Pos);
+        }
+
+        bool anyGuiOpen = IsGuiOpen();
+
+        if (IsKeyPressed(KeyboardKey.E) && !player.IsCreative)
+        {
+            if (furnaces.IsOpen) furnaces.Close(survival);
+            else if (survival.CraftingOpen) survival.CloseCrafting();
+            else survival.OpenCrafting(table: false);
+            anyGuiOpen = IsGuiOpen();
+        }
+
+        if (!anyGuiOpen)
+            player.Update(dt, world, survival, ref camera);
+
+        world.UpdateChunksAround(player.Pos);
+
+        Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
+        float reach = player.IsCreative ? 10f : 6f;
+        bool hit = VoxelPhysics.Raycast(world.IsTargetable, camera.Position, forward, reach, out Vector3 hitBlock, out Vector3 hitNormal);
+
+        if (!anyGuiOpen)
+            HandleBlockInteraction(dt, hit, hitBlock, hitNormal);
+
+        world.RebuildDirtyChunks(dayFactor, furnaces.IsFurnaceBurning);
+
+        BeginDrawing();
+        ClearBackground(skyColor);
+
+        BeginMode3D(camera);
+        DrawCube(player.Pos + sunPos, 6f, 6f, 6f, new Color(255, 240, 150, 255));
+        DrawCube(player.Pos + moonPos, 4.5f, 4.5f, 4.5f, new Color(210, 225, 255, 255));
+        world.DrawChunks(material);
+
+        if (hit)
+        {
+            DrawCubeWires(hitBlock + new Vector3(0.5f), 1.01f, 1.01f, 1.01f, Color.Black);
+            if (survival.BreakProgress > 0f)
+            {
+                float s = 1.02f * survival.BreakProgress;
+                DrawCube(hitBlock + new Vector3(0.5f), s, s, s, new Color(0, 0, 0, 110));
+            }
+        }
+        EndMode3D();
+
+        DrawHUD(atlas);
+        survival.DrawCraftingGUI(atlas);
+        furnaces.DrawGUI(atlas, survival);
+        EndDrawing();
     }
 
     static ItemId GetCreativeItem(int slotIndex) => slotIndex switch
@@ -204,9 +239,9 @@ class Program
         DrawText($"Mode: {modeText} [C] | Time: {hour:D2}:{minute:D2} [T] | Save [F5]", 10, 35, 20, Color.White);
 
         if (saveToastTimer > 0f)
-            DrawText("World Saved (world.dat)", 10, 62, 18, Color.Lime);
+            DrawText("World Saved", 10, 62, 18, Color.Lime);
 
-        if (survival.CraftingOpen || furnaces.IsOpen) return;
+        if (IsGuiOpen()) return;
 
         int slotSize = 54;
         int startX = 640 - (9 * slotSize) / 2;
