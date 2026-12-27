@@ -492,3 +492,7 @@ $RECYCLE.BIN/
 world.dat
 
 *.tar
+# WASM
+dist-wasm/*
+obj-wasm/*
+bin-wasm/*
