@@ -66,6 +66,8 @@ public static partial class WorldStorage
                 bw.Write(state.BurnTimeTotal);
                 bw.Write(state.CookProgress);
             }
+
+            bw.Write(player.CheatsEnabled);
         }
 
         byte[] bytes = ms.ToArray();
@@ -140,6 +142,10 @@ public static partial class WorldStorage
                 furnaces.SetFurnaceState(fx, fy, fz, state);
             }
         }
+
+        // Older saves end before this flag, so they load with cheats off.
+        player.CheatsEnabled = ms.Position < ms.Length && br.ReadBoolean();
+        if (!player.CheatsEnabled) player.DisableCheats();
 
         return true;
     }

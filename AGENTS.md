@@ -16,7 +16,7 @@ A lightweight, dependency-minimal 3D Survival & Creative voxel sandbox written i
 - `VoxelEngine.csproj`: Native desktop project targeting `net11.0` with `Raylib-cs 8.1.0`, `<AllowUnsafeBlocks>true</AllowUnsafeBlocks>`, and copy-to-output rules for `assets.pck`.
 - `VoxelEngine.Wasm.csproj`: WebAssembly (`browser-wasm`) project defining `BROWSER`, embedding `assets.pck` as a manifest resource, and configuring `<WasmMainJSPath>website\main.js</WasmMainJSPath>`.
 - `Program.cs`: Entry point, 144 FPS game loop (blocking loop on desktop; `[JSExport]` `InitGame` / `UpdateFrame` / `SaveGame` driven by `requestAnimationFrame` in WASM), dynamic day/night cycle (`0.50` = `12:00` noon, `0.00` = `00:00` midnight + orbiting Sun/Moon), block interaction routing, and 2D HUD rendering.
-- `PlayerController.cs`: Manages player position, `LastSafePos` solid-ground void respawn, Survival AABB movement/jumping, Creative free-flight (`C` toggle), camera look, and hotbar/scroll input.
+- `PlayerController.cs`: Manages player position, `LastSafePos` solid-ground void respawn, Survival AABB movement/jumping, Creative free-flight (`/gamemode`), camera look, and hotbar/scroll input.
 - `SurvivalSystem_a.cs`: Partial class containing `ItemId` & `ItemStack` definitions, the 9-slot Survival hotbar (starts empty), block break durations, tool speed multipliers, and block drops.
 - `SurvivalSystem_b.cs`: Partial class handling shaped/shapeless recipe evaluation (`EvaluateRecipe`) and the interactive 2×2 / 3×3 drag-and-drop Minecraft-style crafting GUI (`DrawCraftingGUI`).
 - `FurnaceSystem.cs`: Manages active world furnaces (`Dictionary<(int x, int y, int z), FurnaceState>`), wood fuel burn durations, smelting progress (`Copper Ore -> Copper Ingot`), radius-13 lighting triggers, and the interactive Furnace GUI.
@@ -35,13 +35,12 @@ A lightweight, dependency-minimal 3D Survival & Creative voxel sandbox written i
 - **`WASD` + Mouse:** Walk / Look (click canvas to lock pointer in WASM)
 - **`Space`:** Jump (Survival) / Fly Up (Creative)
 - **`Left Shift`:** Fly Down (Creative)
-- **`C`:** Toggle Survival / Creative Mode
+- **`Enter` / `/`:** Open chat: `/help`, `/cheats on|off`, `/gamemode <creative|survival>`, `/time set <sunrise|day|noon|sunset|night|midnight>` (gamemode and time need cheats)
 - **`E`:** Open / Close 2×2 Hand Crafting GUI or Furnace GUI (automatically returns leftover grid/cursor items to hotbar on close)
 - **`RMB` on Crafting Table / Furnace:** Open 3×3 Crafting Table GUI or Furnace Smelting GUI
 - **`LMB` / `RMB` (In GUI):** Move/swap full stack (`LMB`) or place 1 item at a time (`RMB`)
 - **`LMB` / `RMB` (In World):** Hold to mine / Click to place block (`6` block reach in Survival, `10` in Creative)
 - **`1–9` / Scroll Wheel:** Select hotbar slot
-- **`T` (Hold):** Fast-forward Day/Night cycle
 - **`F5`:** Quick-save world (`world.dat` on desktop / `localStorage` in WASM; also auto-saves on close/unload)
 
 ## Coding Conventions & Constraints

@@ -81,7 +81,9 @@ partial class Program
         float dt = MathF.Min(GetFrameTime(), 0.05f);
         if (saveToastTimer > 0f) saveToastTimer -= dt;
 
-        if (IsKeyPressed(KeyboardKey.F5))
+        bool typing = UpdateChat(dt);
+
+        if (!typing && IsKeyPressed(KeyboardKey.F5))
         {
             SaveGame();
             saveToastTimer = 2.0f;
@@ -98,7 +100,7 @@ partial class Program
 
         bool anyGuiOpen = IsGuiOpen();
 
-        if (IsKeyPressed(KeyboardKey.E) && !player.IsCreative)
+        if (!typing && IsKeyPressed(KeyboardKey.E) && !player.IsCreative)
         {
             if (furnaces.IsOpen) furnaces.Close(survival);
             else if (survival.CraftingOpen) survival.CloseCrafting();
@@ -106,7 +108,7 @@ partial class Program
             anyGuiOpen = IsGuiOpen();
         }
 
-        if (!anyGuiOpen)
+        if (!anyGuiOpen && !typing)
             player.Update(dt, world, survival, ref camera);
 
         world.UpdateChunksAround(player.Pos);
@@ -115,7 +117,7 @@ partial class Program
         float reach = player.IsCreative ? 10f : 6f;
         bool hit = VoxelPhysics.Raycast(world.IsTargetable, camera.Position, forward, reach, out Vector3 hitBlock, out Vector3 hitNormal);
 
-        if (!anyGuiOpen)
+        if (!anyGuiOpen && !typing)
             HandleBlockInteraction(dt, hit, hitBlock, hitNormal);
 
         world.RebuildDirtyChunks(dayFactor, furnaces.IsFurnaceBurning);
@@ -142,6 +144,7 @@ partial class Program
         DrawHUD(atlas);
         survival.DrawCraftingGUI(atlas);
         furnaces.DrawGUI(atlas, survival);
+        DrawChat();
         EndDrawing();
     }
 
@@ -204,8 +207,7 @@ partial class Program
 
     static void UpdateDayNightCycle(float dt, out float dayFactor, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos)
     {
-        float speedMult = IsKeyDown(KeyboardKey.T) ? 20f : 1f;
-        timeOfDay = (timeOfDay + (dt * speedMult) / DayLengthSeconds) % 1f;
+        timeOfDay = (timeOfDay + dt / DayLengthSeconds) % 1f;
 
         float angle = (timeOfDay - 0.25f) * MathF.PI * 2f;
         float sunHeight = MathF.Sin(angle);
@@ -234,7 +236,7 @@ partial class Program
         string modeText = player.IsCreative ? "CREATIVE" : "SURVIVAL [E: Craft | RMB Table/Furnace]";
 
         DrawFPS(10, 10);
-        DrawText($"Mode: {modeText} [C] | Time: {hour:D2}:{minute:D2} [T] | Save [F5]", 10, 35, 20, Color.White);
+        DrawText($"Mode: {modeText} | Time: {hour:D2}:{minute:D2} | Chat [Enter] | Save [F5]", 10, 35, 20, Color.White);
 
         if (saveToastTimer > 0f)
             DrawText("World Saved", 10, 62, 18, Color.Lime);

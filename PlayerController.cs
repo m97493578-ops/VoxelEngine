@@ -11,6 +11,7 @@ public class PlayerController
     public Vector3 Vel = Vector3.Zero;
     public bool IsGrounded = false;
     public bool IsCreative = false;
+    public bool CheatsEnabled = false;
     public float Yaw = 0f;
     public float Pitch = 0f;
     public byte CreativeBlock = 1;
@@ -25,13 +26,6 @@ public class PlayerController
 
     public void Update(float dt, VoxelWorld world, SurvivalSystem survival, ref Camera3D camera)
     {
-        if (IsKeyPressed(KeyboardKey.C))
-        {
-            IsCreative = !IsCreative;
-            Vel = Vector3.Zero;
-            IsGrounded = false;
-        }
-
         for (int i = 0; i < 9; i++)
         {
             if (IsKeyPressed(KeyboardKey.One + i))
@@ -108,6 +102,20 @@ public class PlayerController
         Vector3 lookDir = new(MathF.Cos(Pitch) * MathF.Cos(Yaw), MathF.Sin(Pitch), MathF.Cos(Pitch) * MathF.Sin(Yaw));
         camera.Position = Pos + new Vector3(0f, EyeHeight, 0f);
         camera.Target = camera.Position + lookDir;
+    }
+
+    public void SetCreative(bool creative)
+    {
+        if (IsCreative == creative) return;
+        IsCreative = creative;
+        Vel = Vector3.Zero;
+        IsGrounded = false;
+    }
+
+    public void DisableCheats()
+    {
+        CheatsEnabled = false;
+        SetCreative(false);
     }
 
     public bool IntersectsBlock(int bx, int by, int bz)
