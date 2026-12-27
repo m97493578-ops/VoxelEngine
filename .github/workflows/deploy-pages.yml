@@ -27,6 +27,7 @@ jobs:
           dotnet-version: '11.0.x'
 
       - name: Install .NET WASM build tools
+        working-directory: /tmp
         run: dotnet workload install wasm-tools
 
       - name: Publish WASM bundle
