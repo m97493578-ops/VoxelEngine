@@ -149,7 +149,7 @@ public class FurnaceSystem
         var f = GetOrCreate(ActiveFurnacePos.Value.x, ActiveFurnacePos.Value.y, ActiveFurnacePos.Value.z);
 
         DrawRectangle(0, 0, 1280, 720, new Color(0, 0, 0, 140));
-        Rectangle panel = new(360, 140, 560, 440);
+        Rectangle panel = new(360, 140, 560, 530);
         DrawRectangleRec(panel, new Color(198, 198, 198, 255));
         DrawRectangleLinesEx(panel, 4, new Color(85, 85, 85, 255));
 
@@ -196,15 +196,7 @@ public class FurnaceSystem
             }
         }
 
-        // Hotbar
-        DrawText("Inventory / Hotbar", 390, 445, 18, new Color(55, 55, 55, 255));
-        int slotSize = 56;
-        for (int i = 0; i < 9; i++)
-        {
-            Rectangle rect = new(392 + i * slotSize, 475, slotSize - 4, slotSize - 4);
-            survival.HandleSlotClick(rect, ref survival.Hotbar[i], mouse);
-            SurvivalSystem.DrawGuiSlot(rect, survival.Hotbar[i], atlas, mouse);
-        }
+        survival.DrawInventorySlots(atlas, mouse);
 
         // Cursor Stack
         if (survival.CursorStack.Id != ItemId.None)

@@ -25,6 +25,7 @@ public struct ItemStack
 public partial class SurvivalSystem
 {
     public readonly ItemStack[] Hotbar = new ItemStack[9];
+    public readonly ItemStack[] Inventory = new ItemStack[27];
     public readonly ItemStack[] CraftGrid = new ItemStack[9];
     public ItemStack CursorStack;
 
@@ -78,24 +79,31 @@ public partial class SurvivalSystem
         _ => "Empty Hand"
     };
 
+    // Fills the hotbar first, then the inventory above it.
     public void AddItem(ItemId id, int count)
     {
         if (id == ItemId.None || count <= 0) return;
 
-        if (IsStackable(id))
-        {
-            for (int i = 0; i < Hotbar.Length; i++)
-                if (Hotbar[i].Id == id) { Hotbar[i].Count += count; return; }
-        }
+        if (IsStackable(id) && (TryStack(Hotbar, id, count) || TryStack(Inventory, id, count))) return;
+        if (!TryFillEmpty(Hotbar, id, count)) TryFillEmpty(Inventory, id, count);
+    }
 
-        for (int i = 0; i < Hotbar.Length; i++)
+    private static bool TryStack(ItemStack[] slots, ItemId id, int count)
+    {
+        for (int i = 0; i < slots.Length; i++)
+            if (slots[i].Id == id) { slots[i].Count += count; return true; }
+        return false;
+    }
+
+    private static bool TryFillEmpty(ItemStack[] slots, ItemId id, int count)
+    {
+        for (int i = 0; i < slots.Length; i++)
         {
-            if (Hotbar[i].Id == ItemId.None)
-            {
-                Hotbar[i] = new ItemStack { Id = id, Count = count };
-                return;
-            }
+            if (slots[i].Id != ItemId.None) continue;
+            slots[i] = new ItemStack { Id = id, Count = count };
+            return true;
         }
+        return false;
     }
 
     public bool ConsumeSelected(int count = 1)

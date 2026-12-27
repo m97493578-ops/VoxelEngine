@@ -131,7 +131,7 @@ public partial class SurvivalSystem
 
         DrawRectangle(0, 0, 1280, 720, new Color(0, 0, 0, 140));
 
-        Rectangle panel = new(360, 140, 560, 440);
+        Rectangle panel = new(360, 140, 560, 530);
         DrawRectangleRec(panel, new Color(198, 198, 198, 255));
         DrawRectangleLinesEx(panel, 4, new Color(85, 85, 85, 255));
 
@@ -171,15 +171,7 @@ public partial class SurvivalSystem
             }
         }
 
-        DrawText("Inventory / Hotbar", 390, 445, 18, new Color(55, 55, 55, 255));
-        int hbStartX = 392;
-        int hbY = 475;
-        for (int i = 0; i < 9; i++)
-        {
-            Rectangle rect = new(hbStartX + i * slotSize, hbY, slotSize - 4, slotSize - 4);
-            HandleSlotClick(rect, ref Hotbar[i], mouse);
-            DrawGuiSlot(rect, Hotbar[i], atlas, mouse);
-        }
+        DrawInventorySlots(atlas, mouse);
 
         if (CursorStack.Id != ItemId.None)
         {
@@ -188,6 +180,27 @@ public partial class SurvivalSystem
             DrawTexturePro(atlas, new Rectangle(tile * 16f, 0f, 16f, 16f), new Rectangle(mouse.X - 20, mouse.Y - 20, 40, 40), Vector2.Zero, 0f, tint);
             if (CursorStack.Count > 1)
                 DrawText(CursorStack.Count.ToString(), (int)mouse.X + 6, (int)mouse.Y + 6, 16, Color.White);
+        }
+    }
+
+    // The 3x9 inventory and the hotbar, shared by the crafting and furnace screens.
+    public void DrawInventorySlots(Texture2D atlas, Vector2 mouse)
+    {
+        const int slotSize = 56;
+        DrawText("Inventory", 390, 405, 18, new Color(55, 55, 55, 255));
+
+        for (int i = 0; i < Inventory.Length; i++)
+        {
+            Rectangle rect = new(392 + (i % 9) * slotSize, 428 + (i / 9) * slotSize, slotSize - 4, slotSize - 4);
+            HandleSlotClick(rect, ref Inventory[i], mouse);
+            DrawGuiSlot(rect, Inventory[i], atlas, mouse);
+        }
+
+        for (int i = 0; i < Hotbar.Length; i++)
+        {
+            Rectangle rect = new(392 + i * slotSize, 604, slotSize - 4, slotSize - 4);
+            HandleSlotClick(rect, ref Hotbar[i], mouse);
+            DrawGuiSlot(rect, Hotbar[i], atlas, mouse);
         }
     }
 

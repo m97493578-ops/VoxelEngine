@@ -68,6 +68,12 @@ public static partial class WorldStorage
             }
 
             bw.Write(player.CheatsEnabled);
+
+            foreach (var stack in survival.Inventory)
+            {
+                bw.Write((byte)stack.Id);
+                bw.Write(stack.Count);
+            }
         }
 
         byte[] bytes = ms.ToArray();
@@ -146,6 +152,14 @@ public static partial class WorldStorage
         // Older saves end before this flag, so they load with cheats off.
         player.CheatsEnabled = ms.Position < ms.Length && br.ReadBoolean();
         if (!player.CheatsEnabled) player.DisableCheats();
+
+        // Older saves have no inventory, so it starts empty.
+        Array.Clear(survival.Inventory);
+        if (ms.Position < ms.Length)
+        {
+            for (int i = 0; i < survival.Inventory.Length; i++)
+                survival.Inventory[i] = new ItemStack { Id = (ItemId)br.ReadByte(), Count = br.ReadInt32() };
+        }
 
         return true;
     }

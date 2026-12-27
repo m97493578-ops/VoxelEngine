@@ -17,10 +17,10 @@ A lightweight, dependency-minimal 3D Survival & Creative voxel sandbox written i
 - `VoxelEngine.Wasm.csproj`: WebAssembly (`browser-wasm`) project defining `BROWSER`, embedding `assets.pck` as a manifest resource, and configuring `<WasmMainJSPath>website\main.js</WasmMainJSPath>`.
 - `Program.cs`: Entry point, 144 FPS game loop (blocking loop on desktop; `[JSExport]` `InitGame` / `UpdateFrame` / `SaveGame` driven by `requestAnimationFrame` in WASM), dynamic day/night cycle (`0.50` = `12:00` noon, `0.00` = `00:00` midnight + orbiting Sun/Moon), block interaction routing, and 2D HUD rendering.
 - `PlayerController.cs`: Manages player position, `LastSafePos` solid-ground void respawn, Survival AABB movement/jumping, Creative free-flight (`/gamemode`), camera look, and hotbar/scroll input.
-- `SurvivalSystem_a.cs`: Partial class containing `ItemId` & `ItemStack` definitions, the 9-slot Survival hotbar (starts empty), block break durations, tool speed multipliers, and block drops.
+- `SurvivalSystem_a.cs`: Partial class containing `ItemId` & `ItemStack` definitions, the 9-slot hotbar and 27-slot inventory (start empty), block break durations, tool speed multipliers, and block drops.
 - `SurvivalSystem_b.cs`: Partial class handling shaped/shapeless recipe evaluation (`EvaluateRecipe`) and the interactive 2×2 / 3×3 drag-and-drop Minecraft-style crafting GUI (`DrawCraftingGUI`).
 - `FurnaceSystem.cs`: Manages active world furnaces (`Dictionary<(int x, int y, int z), FurnaceState>`), wood fuel burn durations, smelting progress (`Copper Ore -> Copper Ingot`), radius-13 lighting triggers, and the interactive Furnace GUI.
-- `WorldStorage.cs`: Serializes and deserializes world state in `VOX2` binary format (`world.dat` on desktop; Base64 `localStorage` via `[JSImport]` in WASM), saving player state, hotbar stacks, time of day, modified chunks (`IsModified`), and active furnace states.
+- `WorldStorage.cs`: Serializes and deserializes world state in `VOX2` binary format (`world.dat` on desktop; Base64 `localStorage` via `[JSImport]` in WASM), saving player state, hotbar and inventory stacks, time of day, modified chunks (`IsModified`), and active furnace states.
 - `VoxelWorld.cs`: Manages infinite chunk streaming (`Dictionary<(int X, int Z), VoxelChunk>` with `RenderDistance = 2`), keeps modified chunks loaded in memory, propagates flood-fill light from torches (`15`) and lit furnaces (`13`), and handles world-space block lookups/edits.
 - `VoxelPhysics.cs`: Static physics utilities containing axis-independent AABB collision (`MoveBox`) and Amanatides & Woo DDA voxel raycasting (`Raycast`).
 - `VoxelChunk_a.cs`: Partial class holding the `16×64×16` (`Width = 16`, `Height = 64`) block, sky-light, and torch-light arrays, deterministic rolling hills, 3D underground caves, Copper Ore veins, oak tree generation, and raw serialization.
@@ -36,7 +36,7 @@ A lightweight, dependency-minimal 3D Survival & Creative voxel sandbox written i
 - **`Space`:** Jump (Survival) / Fly Up (Creative)
 - **`Left Shift`:** Fly Down (Creative)
 - **`Enter` / `/`:** Open chat: `/help`, `/cheats on|off`, `/gamemode <creative|survival>`, `/time set <sunrise|day|noon|sunset|night|midnight>` (gamemode and time need cheats)
-- **`E`:** Open / Close 2×2 Hand Crafting GUI or Furnace GUI (automatically returns leftover grid/cursor items to hotbar on close)
+- **`E`:** Open / Close 2×2 Hand Crafting GUI or Furnace GUI (automatically returns leftover grid/cursor items to the hotbar or inventory on close)
 - **`RMB` on Crafting Table / Furnace:** Open 3×3 Crafting Table GUI or Furnace Smelting GUI
 - **`LMB` / `RMB` (In GUI):** Move/swap full stack (`LMB`) or place 1 item at a time (`RMB`)
 - **`LMB` / `RMB` (In World):** Hold to mine / Click to place block (`6` block reach in Survival, `10` in Creative)
