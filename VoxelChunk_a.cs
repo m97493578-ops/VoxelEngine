@@ -61,6 +61,8 @@ public partial class VoxelChunk : IDisposable
     public void SetTorchLight(int x, int y, int z, byte val) { if (x >= 0 && y >= 0 && z >= 0 && x < Width && y < Height && z < Width) _torchLight[x, y, z] = val; }
     public byte GetSkyLight(int x, int y, int z) => (x >= 0 && y >= 0 && z >= 0 && x < Width && y < Height && z < Width) ? _skyLight[x, y, z] : (byte)15;
 
+    public void SetSkyLight(int x, int y, int z, byte val) { if (x >= 0 && y >= 0 && z >= 0 && x < Width && y < Height && z < Width) _skyLight[x, y, z] = val; }
+
     public void ClearLight()
     {
         Array.Clear(_torchLight);

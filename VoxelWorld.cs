@@ -161,7 +161,49 @@ public class VoxelWorld : IDisposable
             }
         }
 
+        SpreadSkyLight(dirs);
+
         _lightingDirty = false;
+    }
+
+    // Lets daylight flow sideways into doorways, overhangs and caves, losing 1 level per block.
+    private void SpreadSkyLight((int dx, int dy, int dz)[] dirs)
+    {
+        var queue = new Queue<(int x, int y, int z)>();
+        foreach (var chunk in _chunks.Values)
+        {
+            int ox = chunk.ChunkX * VoxelChunk.Width;
+            int oz = chunk.ChunkZ * VoxelChunk.Width;
+            for (int x = 0; x < VoxelChunk.Width; x++)
+            for (int y = 0; y < VoxelChunk.Height; y++)
+            for (int z = 0; z < VoxelChunk.Width; z++)
+                if (chunk.GetSkyLight(x, y, z) > 1)
+                    queue.Enqueue((ox + x, y, oz + z));
+        }
+
+        while (queue.Count > 0)
+        {
+            var (x, y, z) = queue.Dequeue();
+            byte nextLight = (byte)(GetLight(x, y, z).sky - 1);
+
+            foreach (var (dx, dy, dz) in dirs)
+            {
+                int nx = x + dx, ny = y + dy, nz = z + dz;
+                var (nc, lx, lz) = GetChunkAndLocal(nx, ny, nz);
+                if (nc == null || VoxelChunk.IsOpaque(nc.GetLocalBlock(lx, ny, nz))) continue;
+
+                if (nc.GetSkyLight(lx, ny, lz) < nextLight)
+                {
+                    nc.SetSkyLight(lx, ny, lz, nextLight);
+                    queue.Enqueue((nx, ny, nz));
+                }
+            }
+        }
+    }
+
+    public void MarkAllDirty()
+    {
+        foreach (var chunk in _chunks.Values) chunk.IsDirty = true;
     }
 
     public void RebuildDirtyChunks(float dayFactor, Func<int, int, int, bool> isFurnaceLit)

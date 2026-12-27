@@ -93,9 +93,7 @@ partial class Program
         if (MathF.Abs(dayFactor - lastDayFactor) > 0.03f)
         {
             lastDayFactor = dayFactor;
-            world.RecomputeLightingIfDirty(furnaces.IsFurnaceBurning);
-            foreach (var c in world.GetModifiedChunks()) c.IsDirty = true;
-            world.UpdateChunksAround(player.Pos);
+            world.MarkAllDirty();
         }
 
         bool anyGuiOpen = IsGuiOpen();
