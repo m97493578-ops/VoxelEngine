@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Raylib_cs;
 
 namespace VoxelEngine;
@@ -62,6 +63,21 @@ public partial class VoxelChunk : IDisposable
     public byte GetSkyLight(int x, int y, int z) => (x >= 0 && y >= 0 && z >= 0 && x < Width && y < Height && z < Width) ? _skyLight[x, y, z] : (byte)15;
 
     public void SetSkyLight(int x, int y, int z, byte val) { if (x >= 0 && y >= 0 && z >= 0 && x < Width && y < Height && z < Width) _skyLight[x, y, z] = val; }
+
+    private readonly byte[,,] _oldTorchLight = new byte[Width, Height, Width];
+    private readonly byte[,,] _oldSkyLight = new byte[Width, Height, Width];
+
+    public void SnapshotLight()
+    {
+        Buffer.BlockCopy(_torchLight, 0, _oldTorchLight, 0, _torchLight.Length);
+        Buffer.BlockCopy(_skyLight, 0, _oldSkyLight, 0, _skyLight.Length);
+    }
+
+    public bool LightChanged() => !Same(_torchLight, _oldTorchLight) || !Same(_skyLight, _oldSkyLight);
+
+    private static bool Same(byte[,,] a, byte[,,] b) =>
+        MemoryMarshal.CreateReadOnlySpan(ref a[0, 0, 0], a.Length)
+            .SequenceEqual(MemoryMarshal.CreateReadOnlySpan(ref b[0, 0, 0], b.Length));
 
     public void ClearLight()
     {

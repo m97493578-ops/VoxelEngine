@@ -6,6 +6,8 @@ on:
       - main
     tags:
       - 'v*'
+      - 'a[0-9]*'
+      - 'b[0-9]*'
   workflow_dispatch:
     inputs:
       tag:
@@ -41,7 +43,9 @@ jobs:
         run: |
           set -euo pipefail
           FILE_VERSION=""
-          if [ -f VERSION ]; then FILE_VERSION="v$(tr -d ' \r\n' < VERSION | sed 's/^v//')"; fi
+          if [ -f VERSION ]; then FILE_VERSION="$(tr -d ' \r\n' < VERSION)"; fi
+          # Plain numbers get a "v"; Alpha (a0.0.9) and Beta (b0.1.0) versions are used as written.
+          case "$FILE_VERSION" in [0-9]*) FILE_VERSION="v$FILE_VERSION" ;; esac
 
           SKIP=false
           if [ -n "$INPUT_TAG" ]; then
@@ -59,7 +63,7 @@ jobs:
               echo "::error::Releases without a tag only run from main"
               exit 1
             fi
-            if [ -z "$FILE_VERSION" ] || [ "$FILE_VERSION" = "v" ]; then
+            if [ -z "$FILE_VERSION" ]; then
               echo "::error::VERSION file is missing or empty"
               exit 1
             fi

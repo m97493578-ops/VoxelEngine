@@ -1,9 +1,6 @@
-## VoxelEngine v0.0.8
-
-### Features
-- Added chat with `/help`, `/cheats`, `/gamemode` and `/time set`.
-- Creative mode and time changes now need cheats turned on.
+## VoxelEngine Alpha 0.0.9
 
 ### Fixes
-- Daylight now reaches into doorways and overhangs.
-- All loaded terrain updates with the day/night cycle.
+- Fixed a crash when placing torches.
+- Fixed light passing through blocks in parts of the world.
+- Placing and breaking blocks no longer stalls as long.

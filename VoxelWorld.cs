@@ -92,10 +92,13 @@ public class VoxelWorld : IDisposable
         _lightingDirty = true;
         int cx = (int)MathF.Floor((float)wx / VoxelChunk.Width);
         int cz = (int)MathF.Floor((float)wz / VoxelChunk.Width);
+        // A block on a chunk edge also changes which faces the neighbouring chunk shows.
         for (int dx = -1; dx <= 1; dx++)
         for (int dz = -1; dz <= 1; dz++)
         {
-            if (_chunks.TryGetValue((cx + dx, cz + dz), out var chunk))
+            int ncx = (int)MathF.Floor((float)(wx + dx) / VoxelChunk.Width);
+            int ncz = (int)MathF.Floor((float)(wz + dz) / VoxelChunk.Width);
+            if (_chunks.TryGetValue((ncx, ncz), out var chunk))
                 chunk.IsDirty = true;
         }
     }
@@ -116,9 +119,9 @@ public class VoxelWorld : IDisposable
         var queue = new Queue<(int x, int y, int z, byte light)>();
         foreach (var chunk in _chunks.Values)
         {
+            chunk.SnapshotLight();
             chunk.ClearLight();
             chunk.ComputeColumnSkyLight();
-            chunk.IsDirty = true;
 
             int ox = chunk.ChunkX * VoxelChunk.Width;
             int oz = chunk.ChunkZ * VoxelChunk.Width;
@@ -150,18 +153,24 @@ public class VoxelWorld : IDisposable
             foreach (var (dx, dy, dz) in dirs)
             {
                 int nx = x + dx, ny = y + dy, nz = z + dz;
+                // Light can't be stored outside the world, so queuing those cells would never end.
+                if (ny < 0 || ny >= VoxelChunk.Height) continue;
                 var (nc, lx, lz) = GetChunkAndLocal(nx, ny, nz);
-                if (nc == null || VoxelChunk.IsOpaque(nc.GetLocalBlock(lx, ny, nz))) continue;
+                if (nc == null || VoxelChunk.IsOpaque(nc.GetLocalBlock(lx, ny, lz))) continue;
 
-                if (nc.GetTorchLight(lx, ny, nz) < nextLight)
+                if (nc.GetTorchLight(lx, ny, lz) < nextLight)
                 {
-                    nc.SetTorchLight(lx, ny, nz, nextLight);
+                    nc.SetTorchLight(lx, ny, lz, nextLight);
                     queue.Enqueue((nx, ny, nz, nextLight));
                 }
             }
         }
 
         SpreadSkyLight(dirs);
+
+        // Rebuilding a mesh is expensive, so only do it where the light actually changed.
+        foreach (var chunk in _chunks.Values)
+            if (chunk.LightChanged()) chunk.IsDirty = true;
 
         _lightingDirty = false;
     }
@@ -177,8 +186,15 @@ public class VoxelWorld : IDisposable
             for (int x = 0; x < VoxelChunk.Width; x++)
             for (int y = 0; y < VoxelChunk.Height; y++)
             for (int z = 0; z < VoxelChunk.Width; z++)
-                if (chunk.GetSkyLight(x, y, z) > 1)
+            {
+                // Only the edges of shadows can pass light on, so skip everything else.
+                byte light = chunk.GetSkyLight(x, y, z);
+                if (light > 1 && (
+                    IsDarker(chunk, x - 1, y, z, light) || IsDarker(chunk, x + 1, y, z, light) ||
+                    IsDarker(chunk, x, y, z - 1, light) || IsDarker(chunk, x, y, z + 1, light) ||
+                    IsDarker(chunk, x, y - 1, z, light)))
                     queue.Enqueue((ox + x, y, oz + z));
+            }
         }
 
         while (queue.Count > 0)
@@ -190,7 +206,7 @@ public class VoxelWorld : IDisposable
             {
                 int nx = x + dx, ny = y + dy, nz = z + dz;
                 var (nc, lx, lz) = GetChunkAndLocal(nx, ny, nz);
-                if (nc == null || VoxelChunk.IsOpaque(nc.GetLocalBlock(lx, ny, nz))) continue;
+                if (nc == null || VoxelChunk.IsOpaque(nc.GetLocalBlock(lx, ny, lz))) continue;
 
                 if (nc.GetSkyLight(lx, ny, lz) < nextLight)
                 {
@@ -199,6 +215,21 @@ public class VoxelWorld : IDisposable
                 }
             }
         }
+    }
+
+    // True if the neighbouring block (in chunk-local coordinates) could be brightened.
+    private bool IsDarker(VoxelChunk chunk, int x, int y, int z, byte light)
+    {
+        if (y < 0) return false;
+        if (x < 0 || x >= VoxelChunk.Width || z < 0 || z >= VoxelChunk.Width)
+        {
+            var (other, lx, lz) = GetChunkAndLocal(chunk.ChunkX * VoxelChunk.Width + x, y, chunk.ChunkZ * VoxelChunk.Width + z);
+            if (other == null) return false;
+            chunk = other;
+            x = lx;
+            z = lz;
+        }
+        return chunk.GetSkyLight(x, y, z) < light - 1 && !VoxelChunk.IsOpaque(chunk.GetLocalBlock(x, y, z));
     }
 
     public void MarkAllDirty()
