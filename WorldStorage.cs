@@ -18,7 +18,7 @@ public static partial class WorldStorage
     private static partial string LoadWorldBase64();
 #endif
 
-    public static void Save(VoxelWorld world, PlayerController player, SurvivalSystem survival, FurnaceSystem furnaces, float timeOfDay)
+    public static void Save(VoxelWorld world, PlayerController player, SurvivalSystem survival, FurnaceSystem furnaces, ChestSystem chests, float timeOfDay)
     {
         using var ms = new MemoryStream();
         using (var bw = new BinaryWriter(ms))
@@ -78,6 +78,20 @@ public static partial class WorldStorage
             // Same order as the furnace records above.
             foreach (var state in furnaces.AllFurnaces.Values)
                 bw.Write(state.Facing);
+
+            bw.Write(chests.AllChests.Count);
+            foreach (var (pos, chest) in chests.AllChests)
+            {
+                bw.Write(pos.x);
+                bw.Write(pos.y);
+                bw.Write(pos.z);
+                bw.Write(chest.Facing);
+                foreach (var stack in chest.Slots)
+                {
+                    bw.Write((byte)stack.Id);
+                    bw.Write(stack.Count);
+                }
+            }
         }
 
         byte[] bytes = ms.ToArray();
@@ -88,7 +102,7 @@ public static partial class WorldStorage
 #endif
     }
 
-    public static bool TryLoad(VoxelWorld world, PlayerController player, SurvivalSystem survival, FurnaceSystem furnaces, ref float timeOfDay)
+    public static bool TryLoad(VoxelWorld world, PlayerController player, SurvivalSystem survival, FurnaceSystem furnaces, ChestSystem chests, ref float timeOfDay)
     {
 #if BROWSER
         string b64 = LoadWorldBase64();
@@ -170,6 +184,19 @@ public static partial class WorldStorage
         // Older saves have no facing, so those furnaces keep the default.
         foreach (var state in loadedFurnaces)
             if (ms.Position < ms.Length) state.Facing = br.ReadByte();
+
+        chests.Clear();
+        if (ms.Position < ms.Length)
+        {
+            int chestCount = br.ReadInt32();
+            for (int i = 0; i < chestCount; i++)
+            {
+                var chest = chests.GetOrCreate(br.ReadInt32(), br.ReadInt32(), br.ReadInt32());
+                chest.Facing = br.ReadByte();
+                for (int s = 0; s < chest.Slots.Length; s++)
+                    chest.Slots[s] = new ItemStack { Id = (ItemId)br.ReadByte(), Count = br.ReadInt32() };
+            }
+        }
 
         return true;
     }

@@ -8,7 +8,7 @@ namespace VoxelEngine;
 public static class AssetPacker
 {
     private const string PackFile = "assets.pck";
-    public const int AtlasTiles = 23;
+    public const int AtlasTiles = 25;
 
     public static Texture2D LoadAtlasFromPack()
     {
@@ -59,6 +59,14 @@ public static class AssetPacker
             entryStream.CopyTo(ms);
 
         Image img = LoadImageFromMemory(".png", ms.ToArray());
+        if (img.Width != AtlasTiles * 16)
+        {
+            UnloadImage(img);
+            zip.Dispose();
+            fs.Dispose();
+            File.Delete(PackFile);
+            return LoadAtlasFromPack();
+        }
         Texture2D tex = LoadTextureFromImage(img);
         UnloadImage(img);
 
@@ -114,6 +122,8 @@ public static class AssetPacker
                 20 => DrawFurnaceFrontPixel(px, py, lit: false),
                 21 => DrawFurnaceSidePixel(px, py),
                 22 => DrawFurnaceFrontPixel(px, py, lit: true),
+                23 => DrawChestPixel(px, py, front: false),
+                24 => DrawChestPixel(px, py, front: true),
                 _ => Color.Blank
             };
             ImageDrawPixel(ref img, tile * 16 + px, py, c);
@@ -165,6 +175,13 @@ public static class AssetPacker
         }
 
         return DrawFurnaceSidePixel(x, y);
+    }
+
+    private static Color DrawChestPixel(int x, int y, bool front)
+    {
+        if (front && x >= 7 && x <= 8 && y >= 5 && y <= 8) return new Color(200, 200, 205, 255); // Latch
+        if (x == 0 || x == 15 || y == 0 || y == 15 || y == 5) return new Color(70, 45, 22, 255);
+        return Shade(new Color(160, 105, 45, 255), x % 4 == 0 ? -18 : 0);
     }
 
     private static Color DrawTorchPixel(int x, int y)

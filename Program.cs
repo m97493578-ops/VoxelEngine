@@ -12,6 +12,7 @@ partial class Program
     static readonly VoxelWorld world = new();
     static readonly SurvivalSystem survival = new();
     static readonly FurnaceSystem furnaces = new();
+    static readonly ChestSystem chests = new();
     static readonly PlayerController player = new();
 
     static Camera3D camera = new() { Up = Vector3.UnitY, FovY = 70f, Projection = CameraProjection.Perspective };
@@ -32,6 +33,7 @@ partial class Program
 
         survival.CloseCrafting();
         furnaces.Close(survival);
+        chests.Close(survival);
         SaveGame();
         UnloadTexture(atlas);
         world.Dispose();
@@ -50,7 +52,7 @@ partial class Program
         DisableCursor();
 #endif
 
-        if (WorldStorage.TryLoad(world, player, survival, furnaces, ref timeOfDay))
+        if (WorldStorage.TryLoad(world, player, survival, furnaces, chests, ref timeOfDay))
             saveToastTimer = 2.5f;
 
         world.UpdateChunksAround(player.Pos);
@@ -63,14 +65,14 @@ partial class Program
 #if BROWSER
     [JSExport]
 #endif
-    public static bool IsGuiOpen() => survival.CraftingOpen || furnaces.IsOpen;
+    public static bool IsGuiOpen() => survival.CraftingOpen || furnaces.IsOpen || chests.IsOpen;
 
 #if BROWSER
     [JSExport]
 #endif
     public static void SaveGame()
     {
-        WorldStorage.Save(world, player, survival, furnaces, timeOfDay);
+        WorldStorage.Save(world, player, survival, furnaces, chests, timeOfDay);
     }
 
 #if BROWSER
@@ -102,7 +104,8 @@ partial class Program
 
         if (!typing && IsKeyPressed(KeyboardKey.E) && !player.IsCreative)
         {
-            if (furnaces.IsOpen) furnaces.Close(survival);
+            if (chests.IsOpen) chests.Close(survival);
+            else if (furnaces.IsOpen) furnaces.Close(survival);
             else if (survival.CraftingOpen) survival.CloseCrafting();
             else survival.OpenCrafting(table: false);
             anyGuiOpen = IsGuiOpen();
@@ -120,7 +123,8 @@ partial class Program
         if (!anyGuiOpen && !typing)
             HandleBlockInteraction(dt, hit, hitBlock, hitNormal);
 
-        world.RebuildDirtyChunks(dayFactor, furnaces.IsFurnaceBurning, furnaces.GetFacing);
+        world.RebuildDirtyChunks(dayFactor, furnaces.IsFurnaceBurning, (x, y, z) =>
+            world.GetBlock(x, y, z) == (byte)ItemId.Chest ? chests.GetFacing(x, y, z) : furnaces.GetFacing(x, y, z));
 
         BeginDrawing();
         ClearBackground(skyColor);
@@ -144,6 +148,7 @@ partial class Program
         DrawHUD(atlas);
         survival.DrawCraftingGUI(atlas);
         furnaces.DrawGUI(atlas, survival);
+        chests.DrawGUI(atlas, survival);
         DrawChat();
         EndDrawing();
     }
@@ -162,6 +167,12 @@ partial class Program
             if (hit && IsMouseButtonPressed(MouseButton.Left))
             {
                 int bx = (int)hitBlock.X, by = (int)hitBlock.Y, bz = (int)hitBlock.Z;
+                if (chests.HasItems(bx, by, bz))
+                {
+                    ShowChatMessage("Empty the chest first");
+                    return;
+                }
+                chests.Remove(bx, by, bz);
                 if (world.GetBlock(bx, by, bz) == (byte)ItemId.Furnace)
                     furnaces.RemoveFurnace(bx, by, bz);
                 world.SetBlock(bx, by, bz, 0);
@@ -176,11 +187,18 @@ partial class Program
         }
 
         byte targetId = hit ? world.GetBlock((int)hitBlock.X, (int)hitBlock.Y, (int)hitBlock.Z) : (byte)0;
-        if (survival.UpdateMining(dt, IsMouseButtonDown(MouseButton.Left), hit, hitBlock, targetId))
+        bool breaking = IsMouseButtonDown(MouseButton.Left);
+        if (breaking && targetId == (byte)ItemId.Chest && chests.HasItems((int)hitBlock.X, (int)hitBlock.Y, (int)hitBlock.Z))
+        {
+            ShowChatMessage("Empty the chest first");
+            breaking = false;
+        }
+        if (survival.UpdateMining(dt, breaking, hit, hitBlock, targetId))
         {
             int bx = (int)hitBlock.X, by = (int)hitBlock.Y, bz = (int)hitBlock.Z;
             if (targetId == (byte)ItemId.Furnace)
                 furnaces.RemoveFurnace(bx, by, bz, survival);
+            chests.Remove(bx, by, bz);
             world.SetBlock(bx, by, bz, 0);
         }
 
@@ -194,6 +212,11 @@ partial class Program
             if (targetId == (byte)ItemId.Furnace)
             {
                 furnaces.Open((int)hitBlock.X, (int)hitBlock.Y, (int)hitBlock.Z);
+                return;
+            }
+            if (targetId == (byte)ItemId.Chest)
+            {
+                chests.Open((int)hitBlock.X, (int)hitBlock.Y, (int)hitBlock.Z);
                 return;
             }
 
@@ -210,6 +233,8 @@ partial class Program
         world.SetBlock(x, y, z, id);
         if (id == (byte)ItemId.Furnace)
             furnaces.GetOrCreate(x, y, z).Facing = FurnaceSystem.FacingTowards(player.Yaw);
+        else if (id == (byte)ItemId.Chest)
+            chests.GetOrCreate(x, y, z).Facing = FurnaceSystem.FacingTowards(player.Yaw);
     }
 
     static void UpdateDayNightCycle(float dt, out float dayFactor, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos)

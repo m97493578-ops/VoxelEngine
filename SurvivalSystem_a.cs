@@ -13,7 +13,8 @@ public enum ItemId : byte
     StonePickaxe = 14, StoneAxe = 15, StoneSword = 16,
     Torch = 17,
     CopperIngot = 18, CopperPickaxe = 19, CopperAxe = 20, CopperSword = 21,
-    Furnace = 22
+    Furnace = 22,
+    Chest = 23
 }
 
 public struct ItemStack
@@ -38,10 +39,10 @@ public partial class SurvivalSystem
     public ItemStack HeldItem => Hotbar[SelectedSlot];
 
     public static bool IsPlaceableBlock(ItemId id) =>
-        ((byte)id >= 1 && (byte)id <= 9) || id == ItemId.Torch || id == ItemId.Furnace;
+        ((byte)id >= 1 && (byte)id <= 9) || id == ItemId.Torch || id == ItemId.Furnace || id == ItemId.Chest;
 
     public static bool IsStackable(ItemId id) =>
-        id != ItemId.None && (((byte)id <= 10) || id == ItemId.Torch || id == ItemId.CopperIngot || id == ItemId.Furnace);
+        id != ItemId.None && (((byte)id <= 10) || id == ItemId.Torch || id == ItemId.CopperIngot || id == ItemId.Furnace || id == ItemId.Chest);
 
     public static Color GetItemTint(ItemId id) => id switch
     {
@@ -61,6 +62,7 @@ public partial class SurvivalSystem
         ItemId.CopperIngot => 17, ItemId.CopperPickaxe => 18,
         ItemId.CopperAxe => 19, ItemId.CopperSword => 13,
         ItemId.Furnace => 20,
+        ItemId.Chest => 24,
         _ => 0
     };
 
@@ -76,16 +78,18 @@ public partial class SurvivalSystem
         ItemId.CopperIngot => "Copper Ingot", ItemId.CopperPickaxe => "Copper Pickaxe",
         ItemId.CopperAxe => "Copper Axe", ItemId.CopperSword => "Copper Sword",
         ItemId.Furnace => "Furnace",
+        ItemId.Chest => "Chest",
         _ => "Empty Hand"
     };
 
     // Fills the hotbar first, then the inventory above it.
-    public void AddItem(ItemId id, int count)
+    // Returns false if there was no room.
+    public bool AddItem(ItemId id, int count)
     {
-        if (id == ItemId.None || count <= 0) return;
+        if (id == ItemId.None || count <= 0) return true;
 
-        if (IsStackable(id) && (TryStack(Hotbar, id, count) || TryStack(Inventory, id, count))) return;
-        if (!TryFillEmpty(Hotbar, id, count)) TryFillEmpty(Inventory, id, count);
+        if (IsStackable(id) && (TryStack(Hotbar, id, count) || TryStack(Inventory, id, count))) return true;
+        return TryFillEmpty(Hotbar, id, count) || TryFillEmpty(Inventory, id, count);
     }
 
     private static bool TryStack(ItemStack[] slots, ItemId id, int count)
@@ -122,7 +126,7 @@ public partial class SurvivalSystem
             ItemId.Torch => 0.05f,
             ItemId.Leaves => 0.25f,
             ItemId.Grass or ItemId.Dirt or ItemId.Sand => 0.45f,
-            ItemId.Log or ItemId.Planks or ItemId.CraftingTable => tool switch
+            ItemId.Log or ItemId.Planks or ItemId.CraftingTable or ItemId.Chest => tool switch
             {
                 ItemId.CopperAxe => 0.22f,
                 ItemId.StoneAxe => 0.35f,

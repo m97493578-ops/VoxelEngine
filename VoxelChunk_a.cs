@@ -40,6 +40,7 @@ public partial class VoxelChunk : IDisposable
         8 => 8,
         9 => face == 0 ? 9 : 4,
         17 => 16,
+        23 => face == front ? 24 : 23,
         22 => face == front ? (isLit ? 22 : 20) : 21,
         _ => 3
     };

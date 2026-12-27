@@ -62,7 +62,7 @@ public partial class VoxelChunk
 
             bool lit = block == (byte)ItemId.Furnace && isFurnaceLit(worldOffsetX + x, y, worldOffsetZ + z);
 
-            byte front = block == (byte)ItemId.Furnace ? getFurnaceFacing(worldOffsetX + x, y, worldOffsetZ + z) : FurnaceSystem.DefaultFacing;
+            byte front = block is (byte)ItemId.Furnace or (byte)ItemId.Chest ? getFurnaceFacing(worldOffsetX + x, y, worldOffsetZ + z) : FurnaceSystem.DefaultFacing;
 
             for (int f = 0; f < 6; f++)
             {

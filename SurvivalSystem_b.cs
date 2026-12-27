@@ -112,6 +112,17 @@ public partial class SurvivalSystem
             if (allStone) return new ItemStack { Id = ItemId.Furnace, Count = 1 };
         }
 
+        // 9. 3x3 Hollow Ring of Planks -> 1x Chest
+        if (nonEmpty == 8 && h == 3 && w == 3 && At(1, 1) == ItemId.None)
+        {
+            bool allPlanks = true;
+            for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++)
+                if (!(r == 1 && c == 1) && At(r, c) != ItemId.Planks) allPlanks = false;
+
+            if (allPlanks) return new ItemStack { Id = ItemId.Chest, Count = 1 };
+        }
+
         return default;
     }
 
@@ -202,6 +213,15 @@ public partial class SurvivalSystem
             HandleSlotClick(rect, ref Hotbar[i], mouse);
             DrawGuiSlot(rect, Hotbar[i], atlas, mouse);
         }
+    }
+
+    public void DrawCursorStack(Texture2D atlas, Vector2 mouse)
+    {
+        if (CursorStack.Id == ItemId.None) return;
+
+        DrawTexturePro(atlas, new Rectangle(GetItemTile(CursorStack.Id) * 16f, 0f, 16f, 16f), new Rectangle(mouse.X - 20, mouse.Y - 20, 40, 40), Vector2.Zero, 0f, GetItemTint(CursorStack.Id));
+        if (CursorStack.Count > 1)
+            DrawText(CursorStack.Count.ToString(), (int)mouse.X + 6, (int)mouse.Y + 6, 16, Color.White);
     }
 
     public void HandleSlotClick(Rectangle rect, ref ItemStack slot, Vector2 mouse)
