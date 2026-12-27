@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to build and release if missing (e.g., v0.0.6)'
+        description: 'Existing tag to build and release if missing (e.g., v0.0.7)'
         required: true
         type: string
 
@@ -20,19 +20,16 @@ env:
 jobs:
   build:
     name: Build (${{ matrix.rid }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            rid: win-x64
+          - rid: win-x64
             ext: .exe
-          - os: macos-latest
-            rid: osx-arm64
+          - rid: osx-arm64
             ext: ""
-          - os: ubuntu-latest
-            rid: linux-x64
+          - rid: linux-x64
             ext: ""
 
     steps:
@@ -56,8 +53,8 @@ jobs:
           -p:PublishSingleFile=true
           -o ./publish/${{ matrix.rid }}
 
-      - name: Ensure executable permissions (Unix)
-        if: runner.os != 'Windows'
+      - name: Ensure executable permissions (Unix targets)
+        if: matrix.rid != 'win-x64'
         run: chmod +x ./publish/${{ matrix.rid }}/VoxelEngine${{ matrix.ext }}
 
       - name: Package release archive
