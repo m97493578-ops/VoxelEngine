@@ -12,6 +12,7 @@ public class FurnaceState
     public float BurnTimeRemaining;
     public float BurnTimeTotal;
     public float CookProgress;
+    public byte Facing = FurnaceSystem.DefaultFacing; // Mesh face index of the front.
     public bool IsBurning => BurnTimeRemaining > 0f;
 }
 
@@ -22,6 +23,7 @@ public class FurnaceSystem
     public bool IsOpen => ActiveFurnacePos.HasValue;
 
     public const float CookDuration = 4.0f;
+    public const byte DefaultFacing = 4; // +Z, where every front pointed before furnaces could turn.
 
     public IReadOnlyDictionary<(int x, int y, int z), FurnaceState> AllFurnaces => _furnaces;
 
@@ -61,6 +63,17 @@ public class FurnaceSystem
 
     public bool IsFurnaceBurning(int x, int y, int z) =>
         _furnaces.TryGetValue((x, y, z), out var f) && f.IsBurning;
+
+    public byte GetFacing(int x, int y, int z) =>
+        _furnaces.TryGetValue((x, y, z), out var f) ? f.Facing : DefaultFacing;
+
+    // The front points back at whoever placed it. Faces: 2 = -X, 3 = +X, 4 = +Z, 5 = -Z.
+    public static byte FacingTowards(float yaw)
+    {
+        float x = MathF.Cos(yaw), z = MathF.Sin(yaw);
+        if (MathF.Abs(x) > MathF.Abs(z)) return (byte)(x > 0 ? 2 : 3);
+        return (byte)(z > 0 ? 5 : 4);
+    }
 
     public void Open(int x, int y, int z)
     {

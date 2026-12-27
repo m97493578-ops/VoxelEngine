@@ -120,7 +120,7 @@ partial class Program
         if (!anyGuiOpen && !typing)
             HandleBlockInteraction(dt, hit, hitBlock, hitNormal);
 
-        world.RebuildDirtyChunks(dayFactor, furnaces.IsFurnaceBurning);
+        world.RebuildDirtyChunks(dayFactor, furnaces.IsFurnaceBurning, furnaces.GetFacing);
 
         BeginDrawing();
         ClearBackground(skyColor);
@@ -170,7 +170,7 @@ partial class Program
             {
                 Vector3 p = hitBlock + hitNormal;
                 byte placeId = (byte)GetCreativeItem(player.CreativeBlock - 1);
-                world.SetBlock((int)p.X, (int)p.Y, (int)p.Z, placeId);
+                PlaceBlock((int)p.X, (int)p.Y, (int)p.Z, placeId);
             }
             return;
         }
@@ -201,8 +201,15 @@ partial class Program
             Vector3 p = hitBlock + hitNormal;
             bool canPlace = held == ItemId.Torch || !player.IntersectsBlock((int)p.X, (int)p.Y, (int)p.Z);
             if (SurvivalSystem.IsPlaceableBlock(held) && canPlace && survival.ConsumeSelected())
-                world.SetBlock((int)p.X, (int)p.Y, (int)p.Z, (byte)held);
+                PlaceBlock((int)p.X, (int)p.Y, (int)p.Z, (byte)held);
         }
+    }
+
+    static void PlaceBlock(int x, int y, int z, byte id)
+    {
+        world.SetBlock(x, y, z, id);
+        if (id == (byte)ItemId.Furnace)
+            furnaces.GetOrCreate(x, y, z).Facing = FurnaceSystem.FacingTowards(player.Yaw);
     }
 
     static void UpdateDayNightCycle(float dt, out float dayFactor, out Color skyColor, out Vector3 sunPos, out Vector3 moonPos)

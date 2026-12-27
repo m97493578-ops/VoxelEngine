@@ -74,6 +74,10 @@ public static partial class WorldStorage
                 bw.Write((byte)stack.Id);
                 bw.Write(stack.Count);
             }
+
+            // Same order as the furnace records above.
+            foreach (var state in furnaces.AllFurnaces.Values)
+                bw.Write(state.Facing);
         }
 
         byte[] bytes = ms.ToArray();
@@ -127,6 +131,7 @@ public static partial class WorldStorage
         }
 
         furnaces.Clear();
+        var loadedFurnaces = new List<FurnaceState>();
         if (ms.Position < ms.Length)
         {
             int furnaceCount = br.ReadInt32();
@@ -146,6 +151,7 @@ public static partial class WorldStorage
                     CookProgress = br.ReadSingle()
                 };
                 furnaces.SetFurnaceState(fx, fy, fz, state);
+                loadedFurnaces.Add(state);
             }
         }
 
@@ -160,6 +166,10 @@ public static partial class WorldStorage
             for (int i = 0; i < survival.Inventory.Length; i++)
                 survival.Inventory[i] = new ItemStack { Id = (ItemId)br.ReadByte(), Count = br.ReadInt32() };
         }
+
+        // Older saves have no facing, so those furnaces keep the default.
+        foreach (var state in loadedFurnaces)
+            if (ms.Position < ms.Length) state.Facing = br.ReadByte();
 
         return true;
     }

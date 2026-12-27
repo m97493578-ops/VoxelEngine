@@ -237,11 +237,11 @@ public class VoxelWorld : IDisposable
         foreach (var chunk in _chunks.Values) chunk.IsDirty = true;
     }
 
-    public void RebuildDirtyChunks(float dayFactor, Func<int, int, int, bool> isFurnaceLit)
+    public void RebuildDirtyChunks(float dayFactor, Func<int, int, int, bool> isFurnaceLit, Func<int, int, int, byte> getFurnaceFacing)
     {
         RecomputeLightingIfDirty(isFurnaceLit);
         foreach (var chunk in _chunks.Values)
-            chunk.RebuildIfDirty(IsOpaque, GetLight, isFurnaceLit, dayFactor);
+            chunk.RebuildIfDirty(IsOpaque, GetLight, isFurnaceLit, getFurnaceFacing, dayFactor);
     }
 
     public void DrawChunks(Material material)

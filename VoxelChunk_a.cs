@@ -28,7 +28,7 @@ public partial class VoxelChunk : IDisposable
 
     public static bool IsOpaque(byte blockId) => blockId != 0 && blockId != (byte)ItemId.Torch && blockId != (byte)ItemId.Leaves;
 
-    public static int GetBlockTile(byte block, int face, bool isLit = false) => block switch
+    public static int GetBlockTile(byte block, int face, bool isLit = false, int front = FurnaceSystem.DefaultFacing) => block switch
     {
         1 => face == 0 ? 0 : (face == 1 ? 2 : 1),
         2 => 3,
@@ -40,7 +40,7 @@ public partial class VoxelChunk : IDisposable
         8 => 8,
         9 => face == 0 ? 9 : 4,
         17 => 16,
-        22 => face == 4 ? (isLit ? 22 : 20) : 21,
+        22 => face == front ? (isLit ? 22 : 20) : 21,
         _ => 3
     };
 

@@ -30,6 +30,7 @@ public partial class VoxelChunk
         Func<int, int, int, bool> isWorldOpaque,
         Func<int, int, int, (byte sky, byte torch)> getWorldLight,
         Func<int, int, int, bool> isFurnaceLit,
+        Func<int, int, int, byte> getFurnaceFacing,
         float dayFactor)
     {
         if (!IsDirty) return;
@@ -61,6 +62,8 @@ public partial class VoxelChunk
 
             bool lit = block == (byte)ItemId.Furnace && isFurnaceLit(worldOffsetX + x, y, worldOffsetZ + z);
 
+            byte front = block == (byte)ItemId.Furnace ? getFurnaceFacing(worldOffsetX + x, y, worldOffsetZ + z) : FurnaceSystem.DefaultFacing;
+
             for (int f = 0; f < 6; f++)
             {
                 int wx = worldOffsetX + x + (int)Normals[f].X;
@@ -79,7 +82,7 @@ public partial class VoxelChunk
                 byte b = (byte)Math.Clamp(shade * brightness, 0, 255);
                 Color tint = new(r, g, b, (byte)255);
 
-                int tile = GetBlockTile(block, f, lit);
+                int tile = GetBlockTile(block, f, lit, front);
                 float uOffset = tile * tileW;
 
                 Vector3 blockPos = new(worldOffsetX + x, y, worldOffsetZ + z);
