@@ -33,9 +33,10 @@ jobs:
       - name: Publish WASM bundle
         run: dotnet publish VoxelEngine.Wasm.csproj -c Release -o dist-wasm
 
-      - name: Copy website assets into published bundle
+      - name: Copy website and license files into published bundle
         run: |
           cp -r website/* dist-wasm/wwwroot/
+          cp -f *LICENSE* *NOTICE* dist-wasm/wwwroot/ 2>/dev/null || true
           touch dist-wasm/wwwroot/.nojekyll
 
       - name: Upload GitHub Pages artifact

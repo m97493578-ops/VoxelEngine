@@ -57,9 +57,11 @@ jobs:
         if: matrix.rid != 'win-x64'
         run: chmod +x ./publish/${{ matrix.rid }}/VoxelEngine${{ matrix.ext }}
 
-      - name: Package release archive
+      - name: Package release archive with licenses
         shell: pwsh
         run: |
+          Get-ChildItem -Path . -Filter "*LICENSE*" | Copy-Item -Destination ./publish/${{ matrix.rid }}/ -Force
+          Get-ChildItem -Path . -Filter "*NOTICE*" | Copy-Item -Destination ./publish/${{ matrix.rid }}/ -Force
           New-Item -ItemType Directory -Force -Path ./artifacts | Out-Null
           Compress-Archive -Path ./publish/${{ matrix.rid }}/* -DestinationPath ./artifacts/VoxelEngine-${{ env.RELEASE_TAG }}-${{ matrix.rid }}.zip
 
